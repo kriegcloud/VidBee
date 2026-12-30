@@ -86,6 +86,7 @@ it.live('reads as many files as before when it returns from a transcript', () =>
     }
     fixture.client = {
       'Parties.Status': async () => ({ revision: 1, pending: 0 }),
+      'Parties.UpdateParty': vi.fn(async () => null),
       'Parties.Get': async () => owner,
       'Parties.Profiles': async () => ({ ...page([]), total: 0 }),
       'Parties.Websites': async () => ({ ...page([]), total: 0 }),

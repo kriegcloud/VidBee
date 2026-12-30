@@ -1606,7 +1606,7 @@ const mappingQueueRendererSites = [
   // The page only cancels what its Undo names.
   { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 89, "invoke") },
   // 2026-12-25 (fix/parties-quality): a party file that cannot be played offers its folder.
-  { procedure: "Files.OpenFileLocation", site: anchor(partyViewerSite, 508, "invoke") },
+  { procedure: "Files.OpenFileLocation", site: anchor(partyViewerSite, 512, "invoke") },
   // 2026-12-26 (feat/video-window): the video window asks for a folder and opens its files.
   { procedure: "Files.SelectDirectory", site: anchor(videoActionsSite, 44, "invoke") },
   { procedure: "Files.OpenFile", site: anchor(videoActionsSite, 175, "invoke") },

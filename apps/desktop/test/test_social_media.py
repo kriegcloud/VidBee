@@ -1,6 +1,7 @@
 """Offline behavioral tests against VidBee's pinned gallery-dl API."""
 import base64
 import contextlib
+import hashlib
 import http.server
 import importlib.util
 import io
@@ -8,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import socket
 import sqlite3
 import subprocess
 import tempfile
@@ -92,6 +94,18 @@ class SocialMediaTest(unittest.TestCase):
         cls.thread.join()
 
     def setUp(self):
+        # A different gallery-dl release may use an API method that the fixture
+        # did not stub. Fail before it can resolve a real provider or proxy.
+        resolve = socket.getaddrinfo
+
+        def local_address(host, *args, **kwargs):
+            if host not in ("localhost", "127.0.0.1", "::1"):
+                raise AssertionError("Social fixtures can only contact their local HTTP server")
+            return resolve(host, *args, **kwargs)
+
+        guard = patch.object(socket, "getaddrinfo", local_address)
+        guard.start()
+        self.addCleanup(guard.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         Fixture.extension = "png"
@@ -158,6 +172,35 @@ class SocialMediaTest(unittest.TestCase):
             self.assertEqual(Handler.requests, 2)
             self.assertEqual(prior.read_bytes(), b"changed")
             self.assertEqual(collision.read_bytes(), b"unrelated")
+
+    def test_party_update_hooks_stay_in_their_private_folder(self):
+        root = Path(self.temp.name)
+        prior = root / "previous.png"
+        prior.write_bytes(PNG)
+        stage = root / ".vidbee/party-update/task/0"
+        stage.mkdir(parents=True)
+        hook = str(MODULE.with_name("party_publication.py")) + ":stage"
+        config.set(("extractor",), "postprocessors", [dict(name="python", event="after", function=hook)])
+        config.set(("extractor", "twitter"), "base-directory", str(stage))
+        config.set(("extractor", "twitter"), "directory", [])
+        config.set(("extractor", "twitter"), "filename", "{tweet_id}.{extension}")
+        Fixture.count = 1
+        download = job.DownloadJob(Fixture.from_url("https://x.com/fixture/status/1"))
+        download.run()
+        self.assertEqual((download.status, download.pathfmt.path), (0, str(stage / "1.png")))
+        config.set(("extractor", "vidbee-social"), "destination", str(stage))
+        config.set(("extractor", "vidbee-social"), "staged", True)
+        status, result = self.run_download()
+        self.assertEqual((status, result["downloaded"]), (0, 1))
+        for name in ("1.png", "X/fixture/1_1.png"):
+            saved = stage / name
+            self.assertEqual(saved.read_bytes(), PNG)
+            key = hashlib.sha256(saved.name.encode()).hexdigest()
+            note = json.loads((saved.parent / (".vidbee-origin-" + key)).read_text())
+            self.assertEqual((note["sha"], note["size"]), (hashlib.sha256(PNG).hexdigest(), len(PNG)))
+        self.assertEqual(note["source"], "https://x.com/i/web/status/1")
+        self.assertEqual(sorted(root.iterdir()), [root / ".vidbee", prior])
+        self.assertEqual(prior.read_bytes(), PNG)
 
     def test_social_quality_failure_cannot_touch_original_with_global_gallery_hooks(self):
         root = Path(self.temp.name)

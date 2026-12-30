@@ -237,3 +237,131 @@ class OriginalTest(unittest.TestCase):
         for path, page in ((alias / existing.name, SOURCE), (existing, "https://onlyfans.com/234/example")):
             self.assertTrue(originals.remap(alias, [dict(path=str(path), sha=sha, source=page)], self.db))
         self.assertIn("https://onlyfans.com/234/example", originals.read_tags(TOOL, existing)["Relation"])
+
+    def staged(self, action, *files, excluded=()):
+        return originals.staged({"action": action, "root": str(self.root), "database": str(self.db),
+                                 "excluded": [str(path) for path in excluded], "files": list(files)})
+
+    def private(self, folder=None):
+        stage = (folder or self.root) / ".vidbee/party-update/task/0"
+        stage.mkdir(parents=True)
+        return stage
+
+    def test_an_update_gets_a_private_copy_of_the_exact_member_only(self):
+        self.target = self.target.with_suffix(".mp4")
+        self.part = Path(str(self.target) + ".part")
+        self.part.write_bytes(b"one")
+        originals.publish_result(self.root, self.target, SOURCE, self.db, member="2")
+        stage, account = self.private(), self.private(self.root / "account")
+
+        def lookup(member="2", where=stage, single=False, excluded=()):
+            return originals.verified_member(self.root, SOURCE, member, self.db, single, excluded, where)
+
+        before = originals.stamp(self.target)
+        copy = stage / self.target.relative_to(self.root)
+        self.assertEqual(lookup(), {"path": str(copy), "size": 3})
+        self.assertEqual(copy.read_bytes(), b"one")
+        self.assertEqual(originals.stamp(self.target), before)
+        self.assertNotEqual(copy.stat().st_ino, before[1])
+        # A name that exists in the private folder is not replaced.
+        copy.write_bytes(b"mine")
+        self.assertIsNone(lookup())
+        self.assertEqual(copy.read_bytes(), b"mine")
+        copy.unlink()
+        # An original beside the folder of the update still lands inside its private folder.
+        self.assertEqual(lookup(where=account), {"path": str(account / self.target.name), "size": 3})
+        self.assertIsNone(lookup("3", single=True))
+        self.assertIsNone(lookup(excluded=[self.target.parent]))
+        # Nothing is written to any other folder, also not through a link.
+        other, link = self.private(self.root.parent / "other"), stage.with_name("1")
+        link.symlink_to(other)
+        for where in (self.root, stage.parent, other, link, stage.with_name("2")):
+            self.assertIsNone(lookup(where=where))
+        self.assertEqual(list(other.iterdir()), [])
+        # A change between the check and the copy cannot enter the update.
+        same = originals.same
+
+        def late(path, root, expected):
+            verified = same(path, root, expected)
+            path.write_bytes(b"two")
+            return verified
+
+        with patch.object(originals, "same", late), patch.object(originals, "stamp", lambda path: before):
+            self.assertIsNone(lookup())
+        self.assertFalse(copy.exists())
+        self.assertIsNone(lookup())
+
+    def test_settled_browser_files_keep_a_receipt_of_their_own(self):
+        lookup = lambda page, member: originals.verified_member(self.root, page, member, self.db, False)
+        fresh, prior = self.root / "fresh.mp4", self.root / "prior.jpg"
+        fresh.write_bytes(b"fresh")
+        prior.write_bytes(b"prior")
+        entry = lambda path, **more: dict(path=str(path), sha=originals.digest(path), size=5, reused=False, source=SOURCE, **more)
+        self.staged("settle", entry(fresh, browser="2"))
+        self.assertEqual(lookup(SOURCE, "2"), {"path": str(fresh), "size": 5})
+
+        def embed(path, source, expected, prepare):
+            data = path.read_bytes() + b" tagged"
+            prepare(originals.hashlib.sha256(data).hexdigest(), len(data))
+            path.write_bytes(data)
+            return originals.digest(path)
+
+        # The receipts name the content that a reused original has after its source was embedded.
+        second = "https://onlyfans.com/456/example"
+        with patch.object(originals, "embed", embed), patch.object(originals, "verified_embedding", lambda *_: "exif"):
+            for page, member in ((SOURCE, "3"), (second, "4")):
+                self.staged("settle", dict(entry(prior, browser=member), reused=True, source=page))
+        for page, member in ((SOURCE, "3"), (second, "4")):
+            self.assertEqual(lookup(page, member), {"path": str(prior), "size": 19})
+        # The IDs of gallery files, other sites and anything but a media ID stay out.
+        post = "https://www.facebook.com/photo/?fbid=1"
+        self.staged("settle", entry(fresh, member="5"), entry(fresh, browser="a1"),
+                    dict(entry(fresh, browser="6"), source=post), dict(entry(fresh, browser="7"), source=None))
+        for page, member in ((SOURCE, "5"), (SOURCE, "a1"), (SOURCE, "7")):
+            self.assertIsNone(lookup(page, member))
+        db = originals.receipts(self.db)
+        try:
+            self.assertEqual(db.execute("SELECT member FROM profile_members ORDER BY member").fetchall(), [("2",), ("3",), ("4",)])
+            self.assertEqual(db.execute("SELECT member FROM gallery_members").fetchall(), [("5",)])
+        finally:
+            db.close()
+
+    def test_staged_files_find_originals_without_changing_anything(self):
+        sha = lambda data: originals.hashlib.sha256(data).hexdigest()
+        prior, nested = self.root / "prior.jpg", self.root / "nested"
+        nested.mkdir()
+        (nested / "theirs.jpg").write_bytes(b"theirs")
+        private = self.root / ".vidbee/party-update/task/0/new.jpg"
+        private.parent.mkdir(parents=True)
+        private.write_bytes(b"tagged")
+        prior.write_bytes(b"received")
+        tagged = dict(path="new.jpg", sha=sha(b"tagged"), size=6)
+        origin = dict(sha=sha(b"received"), size=8)
+        theirs = dict(path="x.jpg", sha=sha(b"theirs"), size=6)
+        self.assertEqual(self.staged("find", tagged, dict(tagged, origin=origin), theirs, excluded=[nested]),
+                         [None, {"path": str(prior), "sha": sha(b"received")}, None])
+        self.assertEqual(private.read_bytes(), b"tagged")
+        entry = dict(path=str(prior), size=8, sha=sha(b"received"), reused=True, source="https://cdn.example/x.jpg")
+        self.assertEqual(self.staged("settle", entry), [{"sha": sha(b"received"), "size": 8}])
+        prior.write_bytes(b"changed!")
+        with self.assertRaises(ValueError):
+            self.staged("settle", entry)
+        self.assertEqual(prior.read_bytes(), b"changed!")
+
+    @unittest.skipUnless(TOOL and shutil.which("magick"), "requires ExifTool and ImageMagick")
+    def test_settled_original_gains_the_source_and_is_found_again(self):
+        prior = self.root / "prior.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:red", str(prior)], check=True)
+        raw = dict(sha=originals.digest(prior), size=prior.stat().st_size)
+        [saved] = self.staged("settle", dict(raw, path=str(prior), reused=True, source=SOURCE))
+        self.assertEqual((saved["sha"], saved["embedding"]), (originals.digest(prior), "exif"))
+        self.assertNotEqual(saved["sha"], raw["sha"])
+        self.assertEqual(self.staged("find", dict(raw, path="again.jpg")), [{"path": str(prior), "sha": saved["sha"]}])
+        fresh = self.root / "fresh.jpg"
+        subprocess.run(["magick", "-size", "8x8", "xc:blue", str(fresh)], check=True)
+        origin = dict(sha=originals.digest(fresh), size=fresh.stat().st_size)
+        originals.staged({"action": "tag", "path": str(fresh), "source": SOURCE})
+        now = dict(sha=originals.digest(fresh), size=fresh.stat().st_size)
+        self.assertNotEqual(now, origin)
+        self.assertEqual(self.staged("settle", dict(now, origin=origin, path=str(fresh), reused=False, source=SOURCE)), [now])
+        self.assertEqual(self.staged("find", dict(origin, path="again.jpg")), [{"path": str(fresh), "sha": now["sha"]}])

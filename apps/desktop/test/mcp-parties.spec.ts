@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
@@ -128,6 +129,7 @@ const calls: Record<string, readonly [string, unknown]> = {
     { partyId: 'p', action: 'link', urls: ['https://www.instagram.com/rei/'] }
   ],
   ApplyAccounts: ['apply_party_accounts', { token: 't' }],
+  SetAccountUpdates: ['set_party_account_updates', { partyId: 'p', accountId: 'a', stopped: true }],
   Websites: ['list_party_websites', { partyId: 'p', limit: 10 }],
   AddWebsites: ['add_party_websites', { partyId: 'p', urls: ['https://example.org/rei'] }],
   RenameWebsite: ['rename_party_website', { partyId: 'p', id: 'w', label: 'Portfolio' }],
@@ -135,6 +137,8 @@ const calls: Record<string, readonly [string, unknown]> = {
   Library: ['list_party_library', { partyId: 'p', kind: 'image' }],
   Appearances: ['list_party_appearances', { partyId: 'p' }],
   Mapped: ['list_party_mapped_posts', { partyId: 'p', missing: true }],
+  UpdateParty: ['get_party_update', { partyId: 'p' }],
+  Post: ['get_party_mapped_post', { partyId: 'p', mappedId: 'm' }],
   Health: ['get_party_health', { state: 'partial', offset: 10, limit: 100 }],
   ScanHealth: ['scan_party_health', { action: 'start', partyId: 'p' }],
   PreviewRecovery: ['preview_party_recovery', { mappedId: 'm' }],
@@ -226,6 +230,19 @@ describe('Party MCP parity', () => {
       await invoke(tool, input)
       expect(mocks.operations[method]).toHaveBeenCalledExactlyOnceWith(input, MCP_PARTY_CLIENT)
     }
+  })
+
+  it('only reads a party update and keeps the continuation in the window', async () => {
+    mocks.operations.UpdateParty.mockReturnValueOnce(
+      Effect.succeed({ added: 2, noticeId: 'private' })
+    )
+    expect(await invoke('get_party_update', { partyId: 'p' })).toEqual({ added: 2 })
+    expect(mocks.operations.UpdateParty).toHaveBeenCalledExactlyOnceWith(
+      { partyId: 'p', action: 'status' },
+      MCP_PARTY_CLIENT
+    )
+    await expect(invoke('get_party_update', { partyId: 'p', action: 'start' })).rejects.toThrow()
+    expect(mocks.operations.UpdateParty).toHaveBeenCalledTimes(1)
   })
 
   it('publishes object input schemas whose references all resolve', () => {
@@ -855,6 +872,25 @@ describe('Party MCP parity', () => {
     await expect(invoke('find_parties', { cursor: 'old' })).rejects.toThrow(
       /Party staleCursor: .*restart paging/
     )
+  })
+
+  it('reports former and current handle matches in find_parties and documents their limit', async () => {
+    const matchedAccounts = [
+      { site: 'instagram', account: 'rei' },
+      { site: 'x', account: 'rei', standing: 'historical' }
+    ]
+    const party = { id: 'p', name: 'Alder', kind: 'person', matchedAccounts }
+    mocks.operations.Find.mockReturnValueOnce(Effect.succeed({ rows: [party], next: null }))
+    expect(await answer('find_parties', { search: '@rei' })).toEqual({
+      rows: [{ ...party, hasPortrait: false }],
+      next: null
+    })
+    const { definition } = toolNamed('find_parties')
+    expect(definition.description).toMatch(/optional @.*matchedAccounts.*four.*exact.*historical/)
+    const golden: { result: { tools: { name: string }[] } } = JSON.parse(
+      readFileSync(new URL('./golden/mcp--tools-list.json', import.meta.url), 'utf8')
+    )
+    expect(golden.result.tools.find(({ name }) => name === 'find_parties')).toEqual(definition)
   })
 
   it('returns pictures as image content and never inside the JSON', async () => {

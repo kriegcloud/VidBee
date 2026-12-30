@@ -800,3 +800,46 @@ it('uses the general task builder and saved native post identity for mapped gall
       }
     })
   }))
+
+it('marks only the tasks of a party update and renews the mark with a retry', () =>
+  fixture(async ({ root, map, queue, tasks, prepare, admit }) => {
+    map('social', social)
+    const { target } = await prepare(row)
+    expect(await admit(row, target, 'manual')).toBe('queued')
+    expect(tasks.get('manual').input.options).not.toHaveProperty('partyUpdate')
+    tasks.clear()
+    const update = { ...row, accountId: 'a', mappedId: 'm', partyUpdateId: 'u' }
+    expect(await admit(update, target)).toBe('queued')
+    const task = tasks.get('task')
+    const mark = {
+      ...{ version: 1, updateId: 'u', partyId: 'p', accountId: 'a', mappedId: 'm' },
+      ...{ receipt: null, path: root, volume: target.volume, taskId: 'task' }
+    }
+    expect(task.input.options.partyUpdate).toEqual(mark)
+    task.status = 'failed'
+    task.input.options.partyUpdate = { ...mark, volume: 'before a restart' }
+    expect(await admit(update, target, 'task', true)).toBe('queued')
+    expect(queue.retryManual).toHaveBeenCalledExactlyOnceWith(
+      'task',
+      expect.objectContaining({ partyUpdate: mark }),
+      { initiator: 'party-batch' }
+    )
+  }))
+
+it('lets a later update look again for what an earlier one could not restore', () =>
+  fixture(async ({ root, queue, tasks, prepare }) => {
+    host.inspect.mockResolvedValue('eligible')
+    const saved = {
+      ...{ id: 'old', kind: 'social-media', status: 'completed', enteredStatusAt: 5, createdAt: 1 },
+      input: { url: row.url, kind: 'social-media', options: { customDownloadPath: root } }
+    }
+    tasks.set('old', saved)
+    const options = { recoveryOf: 'old', partyUpdate: { updateId: 'u' } }
+    const again = { id: 'again', kind: 'social-media', status: 'completed' }
+    tasks.set('again', { ...again, input: { ...saved.input, options } })
+    const missing = { ...row, kind: 'missing', receipt: 'old', saved: 5 }
+    expect((await prepare(missing)).state).toBe('duplicate')
+    expect((await prepare({ ...missing, partyUpdateId: 'u' })).state).toBe('duplicate')
+    expect((await prepare({ ...missing, partyUpdateId: 'v' })).state).toBe('eligible')
+    expect(queue.add).not.toHaveBeenCalled()
+  }))

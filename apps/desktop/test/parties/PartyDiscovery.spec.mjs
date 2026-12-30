@@ -1003,7 +1003,7 @@ it.effect(
     )
     yield* db.exec('PRAGMA user_version=20')
     yield* db.initialize(false)
-    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(24)
+    expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(26)
     expect(
       yield* db.number(
         "SELECT count(*) n FROM party_website WHERE party_id='p' AND label='Portfolio'"

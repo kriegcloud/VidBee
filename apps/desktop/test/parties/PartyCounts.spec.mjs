@@ -688,7 +688,7 @@ const reopenOlder = Effect.fnUntraced(function* ({ root, storage }, statements, 
 it.effect('brings a filled version 14 library to the schema of a new one', () =>
   Effect.gen(function* () {
     const { root, db, storage } = yield* fixture()
-    expect(schemaVersion).toBe(24)
+    expect(schemaVersion).toBe(26)
     expect(seventeenthSchema.at(-1)).toBe('PRAGMA user_version=17')
     const fresh = yield* schemaOf(db)
     const upgraded = yield* reopenOlder(
@@ -698,7 +698,7 @@ it.effect('brings a filled version 14 library to the schema of a new one', () =>
       UPDATE library SET partial=1,last_refresh=5;`
     )
     expect(yield* schemaOf(upgraded)).toEqual(fresh)
-    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(24)
+    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(26)
     expect(yield* upgraded.number('SELECT unattributed n FROM library')).toBe(0)
     expect(yield* upgraded.number('SELECT unreadable n FROM pending_gap')).toBe(1)
     const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })
@@ -822,7 +822,7 @@ it.effect('adds websites to a filled version 19 library and keeps its content', 
       "INSERT INTO appearance VALUES('p','i','appears');"
     )
     expect(yield* schemaOf(upgraded)).toEqual(fresh)
-    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(24)
+    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(26)
     expect(yield* upgraded.number('SELECT count(*) n FROM appearance')).toBe(1)
     const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })
     expect(yield* app.directory.get('p')).toMatchObject({ name: 'Quartz', accounts: 1 })
@@ -1077,6 +1077,64 @@ it.effect(
     })
 )
 
+it.effect(
+  'finds the typed name after creation and matches upper and lower case outside ASCII',
+  Effect.fnUntraced(function* () {
+    const { app, party } = yield* fixture()
+    for (const name of ['Иван', 'Élan', 'Ångström', 'Σίσυφος']) {
+      const id = yield* party(name)
+      for (const search of [name, name.toLowerCase(), name.toUpperCase()]) {
+        const result = yield* app.directory.find(1, { search: ` ${search} ` })
+        expect(result.total).toBe(1)
+        expect(result.rows).toMatchObject([{ id, name, matchedAccounts: [] }])
+      }
+    }
+    expect((yield* app.directory.find(1, { search: 'ВАН' })).rows[0].name).toBe('Иван')
+    const id = yield* party('Οδυσσέας')
+    for (const search of ['ΟΔΥΣ', 'οδυσ', 'οδυς', 'έασ']) {
+      const matches = yield* app.directory.find(1, { search })
+      expect(matches.rows, search).toMatchObject([{ id, name: 'Οδυσσέας' }])
+    }
+  })
+)
+
+it.effect(
+  'marks a former handle only for the party without the current one',
+  Effect.fnUntraced(function* () {
+    const { app, db, party } = yield* fixture()
+    const profile = instagram('silverpine')
+    const former = yield* party('Alder', profile)
+    yield* db.write(db.exec("UPDATE account SET standing='historical' WHERE handle='silverpine'"))
+    const current = yield* party('Birch', profile)
+    const hits = () =>
+      app.directory
+        .find(1, { search: '@SILVERPINE' })
+        .pipe(Effect.map(({ rows }) => rows.map((row) => [row.id, row.matchedAccounts])))
+    const match = { site: 'instagram', account: 'silverpine' }
+    expect(yield* hits()).toEqual([
+      [former, [{ ...match, standing: 'historical' }]],
+      [current, [match]]
+    ])
+    yield* db.write(db.exec('UPDATE claim SET party_id=? WHERE party_id=?', current, former))
+    expect(yield* hits()).toEqual([[current, [match]]])
+  })
+)
+
+it.effect(
+  'shows at most four matching handles with the exact match first',
+  Effect.fnUntraced(function* () {
+    const { app, party } = yield* fixture()
+    yield* party('Silver', x('pine'), ...['4', '1', '3', '2'].map((n) => instagram(`pine${n}`)))
+    const result = yield* app.directory.find(1, { search: '@Pine' })
+    expect(result.rows[0].matchedAccounts).toEqual([
+      { site: 'x', account: 'pine' },
+      { site: 'instagram', account: 'pine1' },
+      { site: 'instagram', account: 'pine2' },
+      { site: 'instagram', account: 'pine3' }
+    ])
+  })
+)
+
 it.effect('finds a party and its portrait through an account that was joined to it', () =>
   Effect.gen(function* () {
     const { app, db, party } = yield* fixture()
@@ -1093,7 +1151,7 @@ it.effect('finds a party and its portrait through an account that was joined to 
     expect(yield* find('older_name')).toEqual([['Quartz', null]])
     expect(
       (yield* app.directory.find(1, { search: '@older_name' })).rows[0].matchedAccounts
-    ).toEqual([{ site: 'x', account: 'older_name' }])
+    ).toEqual([{ site: 'x', account: 'older_name', standing: 'historical' }])
     const picture = (name) => `data:image/jpeg;base64,${Buffer.from(name).toString('base64')}`
     yield* app.evidence.savePicture(former, picture('former'))
     expect(yield* find('older_name')).toEqual([['Quartz', picture('former')]])

@@ -12,6 +12,7 @@ import { checkDownloads } from "./PartyDownloadChecks.js";
 import { confirmPlan, finishBatch, nextTurn, reserved, SavedCandidate, stagePlan } from "./PartyDownloadPlan.js";
 import { listBatches, readBatch } from "./PartyDownloadSummary.js";
 import { encodePartyJson, fail, key, logFailure, TextId } from "./PartyStore.js";
+import { partyUpdateFiles } from "./PartyUpdateFiles.js";
 import type { FailureStreak } from "@vidbee/downloader-core/DownloadFailure.model";
 import type { DownloadPort, Outcome } from "./PartyDownloadPort.js";
 import type { PartyFiles } from "./PartyMedia.js";
@@ -320,6 +321,7 @@ export const makeDownloadBatches = (port: DownloadSource) => {
     list: (app: PartyServices, input: M.Request<"DownloadBatches">) =>
       admissions.withPermit(listBatches(app.db, input, port)),
     control,
+    updateFiles: (app: PartyServices, partyUpdateId: string) => partyUpdateFiles(app, partyUpdateId, port.status),
     step,
     /** Look for the files of finished downloads. It waits for no permit, so a slow drive holds up no batch. */
     verify: (app: PartyServices, files: PartyFiles) => checkDownloads(app, files, port),

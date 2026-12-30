@@ -65,7 +65,11 @@ export interface MapQueuePort {
   readonly accounts: (partyId: string, accountId?: string) => Effect.Effect<ReadonlyArray<MapAccount>, MapProblem>;
   /** The failed and recovered attempts of the last weeks. The queue works without them. */
   readonly attempts: MapFile;
-  readonly canMap: (partyId: string | null, url: string) => Effect.Effect<boolean, MapProblem>;
+  readonly canMap: (
+    partyId: string | null,
+    url: string,
+    claim?: { readonly id: string; readonly version: number; readonly link: string }
+  ) => Effect.Effect<boolean, MapProblem>;
   /** Hear that a run started, ended, paused or was cancelled. It must not throw. */
   readonly changed?: (state: MapQueueState) => void;
   /** True once the application shuts its mappers down. A step that ends after that was cut off, not finished. */
@@ -92,12 +96,18 @@ export interface PartyMapQueue {
   readonly control: (input: MapQueueChange) => Effect.Effect<MapQueueResult, PartyFailure>;
   /** A party page started a download of this part, so the queue can tell it with the downloads of its own runs. */
   readonly started: (part: DownloadPart) => Effect.Effect<void>;
+  /** Host only. Accept a nonempty, versioned plan without giving up any existing checkpoint. */
+  readonly startUpdate: (
+    partyId: string,
+    updateId: string,
+    accounts: ReadonlyArray<MapAccount>
+  ) => Effect.Effect<MapQueueResult, PartyFailure>;
   readonly status: (input: Request<"MapQueue">) => Effect.Effect<MapQueueReading, PartyFailure>;
   readonly stop: Effect.Effect<void>;
 }
 
 type Failure = MapQueueState["errors"][number];
-type Owner = Pick<MapQueueState, "runId" | "partyId" | "url">;
+type Owner = Pick<MapQueueState, "runId" | "partyId" | "url" | "partyUpdateId" | "checkpointId">;
 type View = Omit<MapQueueState, keyof Owner | "stopping" | "errorCount" | "errors">;
 const shownDownloads = 500;
 const shownText = 1000;
@@ -108,7 +118,8 @@ const decode = S.decodeUnknownOption(SavedMapQueue);
 const decodeChoice = S.decodeUnknownOption(S.fromJsonString(S.Struct({ autoDownload: S.NullOr(S.Boolean) })));
 const decodeWindow = S.decodeUnknownOption(WindowBatch);
 const newEntry = (account: MapAccount): MapEntry => ({ account, complete: false, done: [], failed: [], pending: [] });
-const accountLabel = ({ name, site }: MapAccount): MapLabel => ({
+const accountLabel = ({ name, site, accountId, accountVersion }: MapAccount): MapLabel => ({
+  ...(accountId === undefined || accountVersion === undefined ? {} : { accountId }),
   account: name,
   site,
   category: null,
@@ -249,9 +260,19 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   // A mapper can ask to download several times after it started. Check the
   // current claim each time, including after a pause or a library change.
   // A standalone chat can discover a creator whose standing differs from the chat's.
+  const linked = (partyId: string | null, account: MapAccount) =>
+    batch?.partyUpdateId === undefined
+      ? port.canMap(partyId, account.url)
+      : account.accountId === undefined || account.accountVersion === undefined || account.link === undefined
+        ? Effect.succeed(false)
+        : port.canMap(partyId, account.url, {
+            id: account.accountId,
+            version: account.accountVersion,
+            link: account.link,
+          });
   const eligible = Effect.fnUntraced(function* (account: MapAccount, key: string) {
     const partyId = batch?.partyId ?? null;
-    if (!(yield* port.canMap(partyId, account.url))) return false;
+    if (!(yield* linked(partyId, account))) return false;
     if (key !== account.url && Str.includes("://")(key) && parsePartyProfile(key) !== null)
       return yield* port.canMap(partyId, key);
     return true;
@@ -310,7 +331,12 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     // An earlier version saved failures without an id.
     const entries = saved.entries === null ? null : A.map(saved.entries, identified);
     batch = { ...saved, entries };
-    owner = newOwner(saved.partyId, saved.url);
+    owner = {
+      ...newOwner(saved.partyId, saved.url),
+      ...(saved.partyUpdateId === undefined
+        ? {}
+        : { partyUpdateId: saved.partyUpdateId, checkpointId: uuidV4Unsafe() }),
+    };
     errors = [];
     if (saved.problem?.incident !== undefined) {
       const { code, message, state } = saved.problem.incident;
@@ -530,6 +556,12 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     show({ phase: "mapping", current: label });
     const mapped = yield* source.map(wanted(account, key)).pipe(guarded, Effect.result);
     yield* unlessEnding;
+    // At a provider restriction, stop asking for more from this account. Save the
+    // account step. A selected retry can then discover only its unfinished listings.
+    if (batch?.partyUpdateId !== undefined && Result.isFailure(mapped)) {
+      const { code } = diagnose(mapped.failure);
+      if (code === "authRequired" || code === "rateLimited") return yield* mapped.failure;
+    }
     const started = Result.isSuccess(mapped) && mapped.success === "started";
     // The map worked, so a retry only has to start its downloads.
     const unstarted = Result.isFailure(mapped) && mapped.failure.code === "downloadFailed";
@@ -547,7 +579,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   });
   const mapAccount = Effect.fnUntraced(function* (index: number, { account, complete, only }: MapEntry) {
     if (complete) return;
-    if (!(yield* port.canMap(batch?.partyId ?? null, account.url))) {
+    if (!(yield* linked(batch?.partyId ?? null, account))) {
       const lost = O.match(entryAt(index), {
         onNone: () => [],
         onSome: (entry) => A.appendAll(entry.failed, retried(entry)),
@@ -693,6 +725,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     announce();
   });
   const begin = Effect.gen(function* () {
+    if (batch?.partyUpdateId !== undefined) owner = { ...owner, checkpointId: uuidV4Unsafe() };
     stopping = false;
     discarding = false;
     unsaved = false;
@@ -737,6 +770,38 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     if (replaced !== null) yield* abandon(replaced);
     return yield* begin;
   });
+  const startUpdate = (partyId: string, updateId: string, accounts: ReadonlyArray<MapAccount>) =>
+    commands.withPermit(
+      Effect.uninterruptible(
+        Effect.gen(function* () {
+          yield* load;
+          if (
+            batch !== null ||
+            worker !== undefined ||
+            ending() ||
+            view?.phase === "paused" ||
+            accounts.length === 0 ||
+            A.some(
+              accounts,
+              (account) =>
+                account.accountId === undefined || account.accountVersion === undefined || account.link === undefined
+            )
+          )
+            return { ...report(), accepted: false };
+          // Only the durable download batch owns writes. Leave the shared check preference alone.
+          batch = { partyId, partyUpdateId: updateId, url: null, enabled: false, entries: A.map(accounts, newEntry) };
+          if (!(yield* trySave)) {
+            batch = null;
+            return yield* fail("unavailable");
+          }
+          owner = { ...newOwner(partyId, null), partyUpdateId: updateId };
+          view = null;
+          errors = [];
+          yield* begin;
+          return { ...report(), accepted: true };
+        })
+      )
+    );
   const retry = Effect.fnUntraced(function* ({
     runId,
     stepIds,
@@ -871,6 +936,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     })
   );
   return {
+    startUpdate,
     status: ({ after }) =>
       Effect.map(load, () => {
         if (after === undefined) return report();
@@ -883,6 +949,11 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     control: Effect.fn("PartyMapQueue.control")(function* (input: MapQueueChange) {
       const known = Effect.suspend(() =>
         ("runId" in input && input.runId !== owner.runId) ||
+        ("checkpointId" in input &&
+          (input.checkpointId !== owner.checkpointId ||
+            input.runId === undefined ||
+            input.stepIds === undefined ||
+            input.stepIds.length === 0)) ||
         ("replaceRunId" in input && input.replaceRunId !== (batch !== null && errors.length > 0 ? owner.runId : null))
           ? Effect.succeed(false)
           : apply(input)

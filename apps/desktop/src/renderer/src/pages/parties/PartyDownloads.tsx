@@ -188,9 +188,12 @@ function Planner({ partyId, name, plan, initialBatch: requested, onShared }: Pro
     try {
       const client = await partyClient()
       if (operation === 'preview') {
+        const { partyIds, accountIds, media, policy, listings } = changed?.scope ?? scope
         setPreview(
           await client['Parties.PreviewDownloads'](
-            changed ? { ...changed.scope, review: { batchId: changed.id } } : scope
+            changed
+              ? { partyIds, accountIds, media, policy, listings, review: { batchId: changed.id } }
+              : scope
           )
         )
       } else if (preview && approval) {

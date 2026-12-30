@@ -1,7 +1,7 @@
 import * as HashSet from 'effect/HashSet'
 import * as MutableHashSet from 'effect/MutableHashSet'
 import type { TFunction } from 'i18next'
-import { FolderInput, Image, Music2, Play, Video, X } from 'lucide-react'
+import { FolderInput, Image, Layers, Music2, Play, Video, X } from 'lucide-react'
 import {
   type ComponentProps,
   type ReactNode,
@@ -24,9 +24,9 @@ import { Button } from '../../components/ui/button'
 import { DialogClose, DialogContent } from '../../components/ui/dialog'
 import { useLocalPoster } from '../../hooks/use-local-poster'
 import { toLocalFileSrc } from '../../lib/local-file-src'
-import { partySite } from '../../lib/party-site'
+import { knownListing, partyListing, partySite } from '../../lib/party-site'
 import { cn } from '../../lib/utils'
-import { followFocus, moveInGallery, packGallery } from './PartyGalleryLayout'
+import { followFocus, type GalleryPoint, moveInGallery, packGallery } from './PartyGalleryLayout'
 import { PartyPicture } from './PartyPicture'
 import { fileName } from './PartyQueries'
 
@@ -68,7 +68,75 @@ const focusable =
   'a[href], button, input:not([type="hidden"]), select, textarea, summary, audio[controls], video[controls], [tabindex]:not([tabindex="-1"])'
 const group =
   'ul, ol, tbody, fieldset, section, nav, details, form, [role="group"], [role="list"], [role="toolbar"], [role="radiogroup"]'
-const overlay = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+const overlay =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open]'
+
+/** The transcript player keeps its menu mounted inside a hidden popup while returning to Parties. */
+export const openOverlays = (page: Document) =>
+  Array.from(page.querySelectorAll(overlay)).filter(
+    (layer) =>
+      !(
+        layer.matches('[data-closed], [data-state="closed"]') ||
+        layer.closest('[hidden], [inert], [aria-hidden="true"]')
+      )
+  )
+
+/**
+ * Going back can wait for a read. Whoever clicks, types, scrolls or moves the focus in the meantime
+ * has gone on, so the return gives way for good. After a failed read only Retry can continue it.
+ */
+function createReturnGuard() {
+  const actions = ['click', 'keydown', 'pointerdown', 'wheel'] as const
+  let acts = 0
+  let from: { acts: number; focus: Element | null } | undefined
+  let failed = false
+  const act = (event: Event) => {
+    // A modifier does nothing by itself, for example Alt of the shortcut that goes back.
+    if (!(event instanceof KeyboardEvent && /^(Alt|Control|Meta|Shift)$/.test(event.key))) {
+      acts += 1
+    }
+  }
+  /** Wait from here on. A control that has the focus now may keep it. */
+  const begin = () => {
+    from = { acts, focus: document.activeElement }
+    failed = false
+  }
+  return {
+    begin,
+    mayContinue: (error?: FailureCode) => {
+      const active = document.activeElement
+      const idle =
+        from?.acts === acts &&
+        (!active || active === document.body || active === from.focus) &&
+        openOverlays(document).length === 0
+      failed = error !== undefined && (failed || idle)
+      return idle || failed
+    },
+    retry: () => {
+      if (failed) {
+        begin()
+      }
+    },
+    watch: () => {
+      begin()
+      for (const action of actions) {
+        document.addEventListener(action, act, { capture: true, passive: true })
+      }
+      return () => {
+        for (const action of actions) {
+          document.removeEventListener(action, act, { capture: true })
+        }
+      }
+    }
+  }
+}
+
+export function useReturnGuard() {
+  const [guard] = useState(createReturnGuard)
+  useLayoutEffect(() => guard.watch(), [guard])
+  return guard
+}
+
 /** How long a disabled control in the same group may take to become usable before the heading gets the focus. */
 const replacementWait = 1000
 
@@ -130,13 +198,10 @@ export function guardFocus(region: HTMLElement | null) {
   }
   // An open dialog or menu has the focus. This region only keeps its place until that closes.
   const isCovered = () => {
-    const layers = Array.from(page.querySelectorAll(overlay))
+    const layers = openOverlays(page)
     return layers
       .slice(layers.indexOf(region) + 1)
-      .some(
-        (layer) =>
-          !(layer.hasAttribute('data-closed') || layer.contains(region) || region.contains(layer))
-      )
+      .some((layer) => !(layer.contains(region) || region.contains(layer)))
   }
   const isLost = () => {
     const active = page.activeElement
@@ -393,7 +458,7 @@ export function EmptyPartyView({ children, action }: { children: ReactNode; acti
   )
 }
 
-export { partySite }
+export { knownListing, partyListing, partySite }
 
 /** A former account says so, because another account can have its name now. */
 export const partyProfile = (
@@ -407,30 +472,6 @@ export const partyProfile = (
   [partySite(site), account, standing === 'historical' && t('partyAccounts.former')]
     .filter(Boolean)
     .join(' · ')
-
-const listingCode = /^[a-z][a-z_]*$/
-
-// A saved listing may be a site-specific title. Translate known categories and
-// preserve other titles without treating them as arbitrary translation paths.
-export function partyListing(t: TFunction, listing: string) {
-  if (!listingCode.test(listing)) {
-    return listing
-  }
-  return t(
-    [
-      `partySocial.listing.${listing}`,
-      `socialMedia.categories.${listing}`,
-      `onlyFans.routes.${listing}`
-    ],
-    { defaultValue: listing }
-  )
-}
-
-/** An older record can hold an internal word instead of a list. It says nothing to a person. */
-export function knownListing(t: TFunction, listing: string) {
-  const label = partyListing(t, listing)
-  return label === listing && listingCode.test(listing) ? '' : label
-}
 
 /** The same record names its download where a post belongs. */
 export const knownPost = (post: string) => (post.startsWith('task:') ? '' : post)
@@ -651,6 +692,7 @@ export function PartyGallery({
   stale,
   kept,
   onOpen,
+  onPost,
   selection,
   children
 }: {
@@ -663,18 +705,21 @@ export function PartyGallery({
   /** The items answer this very question, only from an earlier visit. They are not dimmed. */
   kept?: boolean
   onOpen: (item: Tile, trigger: HTMLButtonElement) => void
+  onPost?: (mappedId: string, trigger: HTMLButtonElement) => void
   selection?: FileSelection
   children: ReactNode
 }) {
   const { t } = useTranslation()
   const hintId = useId()
   const gallery = useRef<HTMLUListElement>(null)
-  const itemKeys = JSON.stringify(items?.map((item) => item.id))
+  const position = useRef<GalleryPoint | undefined>(undefined)
+  const itemKeys = items?.length ? JSON.stringify(items.map((item) => item.id)) : undefined
   useLayoutEffect(() => {
     if (!(gallery.current && masonry && itemKeys)) {
+      position.current = undefined
       return
     }
-    return packGallery(gallery.current)
+    return packGallery(gallery.current, position)
   }, [masonry, itemKeys])
   useEffect(() => (gallery.current ? followFocus(gallery.current) : undefined), [])
   const moveBar = useRef<HTMLDivElement>(null)
@@ -764,6 +809,22 @@ export function PartyGallery({
                 <TilePreview item={item} small />
                 <TileLabel compact={masonry} item={item} />
               </button>
+              {item.partialPost && onPost && (
+                <button
+                  aria-label={t('partyUpdate.openPost', {
+                    ...item.partialPost,
+                    name: fileName(item.path)
+                  })}
+                  className="party-post-badge"
+                  onClick={(event) =>
+                    item.partialPost && onPost(item.partialPost.id, event.currentTarget)
+                  }
+                  type="button"
+                >
+                  <Layers aria-hidden="true" size={13} />
+                  {t('partyUpdate.saved', item.partialPost)}
+                </button>
+              )}
             </li>
           )
         })}

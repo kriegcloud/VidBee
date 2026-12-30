@@ -590,13 +590,26 @@ class VidBeeSocialExtractor(Extractor):
                 self.event("progress")
                 return
         origin_sha256 = digest(filename)
-        source_metadata.tag_asset(data, filename)
+        if self.config("staged", False):
+            # The desktop decides later whether this file may join the party.
+            self._stage_file(data, filename)
+        else:
+            source_metadata.tag_asset(data, filename)
         size = self.manifest.record(data["vb_key"], filename, width, height, origin_sha256)
         self.asset(filename, data["vb_kind"])
         self.asset_done = True
         self.summary["downloaded"] += 1
         self.summary["totalSize"] += size
         self.event("progress")
+
+    def _stage_file(self, data, filename):
+        location = Path(__file__).resolve().with_name("party_publication.py")
+        spec = importlib.util.spec_from_file_location("vidbee_party_publication", location)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        record = source_metadata.party.collect(data)
+        page = record["page"] if record and source_metadata.party.stable_page(record) else data.get("vb_page_url")
+        module.stage_file(data, filename, page)
 
     def _guard_requests(self, child):
         request = child.request

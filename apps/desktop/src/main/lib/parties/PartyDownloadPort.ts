@@ -18,6 +18,8 @@ export type Candidate = {
   /** The other selected categories that hold this post. The batch downloads it once. */
   readonly also?: ReadonlyArray<DownloadPart>;
   readonly member?: string;
+  /** The party update that asked for this post. Without one the download works as it always did. */
+  readonly partyUpdateId?: string;
   readonly partial: boolean;
   readonly key: string;
   readonly partyId: string;

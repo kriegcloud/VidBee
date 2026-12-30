@@ -25,12 +25,12 @@ Keep the global download manager and existing manual tools. Browsing stays local
 
 - [x] D1, D4 and D8. Compare the same gallery at narrow and wide sizes. Open a whole picture from masonry, read a saved comment and return by keyboard. Verify the grid fallback and bounded thumbnail work.
 - [x] D17 and D18. Search by handle across sites, open a party, return to the search and create a group without accounts.
-- [ ] D7 and D19–21. Separate listed files, post totals, checked zeros, partial saves, prior losses and unverified records in scoped, paged reads and the detail view. Back restores the row and gallery without network work.
-- [ ] D6 and D9–12. Link and find an account, stop and resume its future updates without changing ownership, preview removal and reach both identity corrections. Verify restart and stale changes.
-- [ ] D2, D3 and D5. Test one explicit update covering every eligible account and supported listing. Verify coordination, progress, return paths, no double admission and independence from other runs.
-- [ ] D22–23. Test automatic recovery, including whole-set transfers, untouched companions, cancellation, uncertain storage, concurrent writes, restart and verified results.
-- [ ] D24. Only a verified sign-in from the interrupted TikTok notice resumes its pending checks and downloads. Test cancellation, stale claims and unrelated failures.
-- [ ] D13–16. Verify one named appearance, a reference, a saved training selection and one face confirmation without coupling the decisions.
+- [x] D7 and D19–21. Separate listed files, post totals, checked zeros, partial saves, prior losses and unverified records in scoped, paged reads and the detail view. Back restores the row and gallery without network work.
+- [x] D6 and D9–12. Link and find an account, stop and resume its future updates without changing ownership, preview removal and reach both identity corrections. Verify restart and stale changes.
+- [x] D2, D3 and D5. Test one explicit update covering every eligible account and supported listing. Verify coordination, progress, return paths, no double admission and independence from other runs.
+- [x] D22–23. Test automatic recovery, including whole-set transfers, untouched companions, cancellation, uncertain storage, concurrent writes, restart and verified results.
+- [x] D24. Only a verified sign-in from the interrupted TikTok notice resumes its pending checks and downloads. Test cancellation, stale claims and unrelated failures.
+- [x] D13–16. Verify one named appearance, a reference, a saved training selection and one face confirmation without coupling the decisions.
 - [ ] Pass source and package checks, review changes, merge through the repository gate and verify the local installation against the merged product tree. Record the separate evidence.
 
 ## Decisions

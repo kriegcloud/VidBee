@@ -12,7 +12,7 @@ import {
 import { gapText } from './PartyUI'
 
 /** Ask for the list of profile checks, for one account or, without one, for all of them. */
-const openProfileChecks = (detail?: { partyId: string; accountId: string }) =>
+export const openProfileChecks = (detail?: { partyId: string; accountId: string }) =>
   window.dispatchEvent(new CustomEvent('open-profile-checks', { detail }))
 
 /**

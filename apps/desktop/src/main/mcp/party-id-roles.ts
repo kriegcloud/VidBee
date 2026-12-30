@@ -94,6 +94,10 @@ const forTool: Record<string, Record<string, string>> = {
       'Only for pause, resume, retry and cancel: the run you mean, from queue.runId of get_map_queue or of the answer to start with accepted=true. A refused start returns the run that blocks it.'
   },
   move_party_media: { id: item },
+  list_party_mapped_posts: {
+    updateId: 'Update id from get_party_update for this party.',
+    ids: 'Post ids from list_party_mapped_posts. Only these posts are listed, and an empty list matches none.'
+  },
   clear_party_ignore: {
     id: 'id from list_party_ignores.',
     revision: 'revision of the list_party_ignores page that returned the id.'

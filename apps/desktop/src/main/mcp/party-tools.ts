@@ -224,7 +224,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'find_parties',
-      `List parties, or search them: search matches the party name and the handles of its linked accounts. kind limits the list to persons, organizations or collectives. Rows carry id, kind, the number of accounts, file counts, confirmed (files with a confirmed appearance), cover (a local image path or null) and hasPortrait; see the profile picture with get_party_picture. Each file is counted once: items are in the library, waiting files need a source decision (list_party_sources with waiting=true) and unavailable files are not on disk (list_party_unavailable). partial means that no scan has finished yet. ${paging}`,
+      `List parties or search by name or a linked handle with an optional @. matchedAccounts shows up to four matching handles and their sites, with exact matches first. A former handle has standing set to historical. kind limits the list to persons, organizations or collectives. Rows carry id, kind, the number of accounts, file counts, confirmed (files with a confirmed appearance), cover (a local image path or null) and hasPortrait; see the profile picture with get_party_picture. Each file is counted once: items are in the library, waiting files need a source decision (list_party_sources with waiting=true) and unavailable files are not on disk (list_party_unavailable). partial means that no scan has finished yet. ${paging}`,
       requests.Find,
       async (input, signal) => {
         const page = await call('Find', input, signal)
@@ -305,6 +305,12 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
       'Profiles',
       `List profiles with standing (live or historical for a former handle) and claim state: claimed (owner names the party), unclaimed, ambiguous, duplicate or invalid. With partyId, only the accounts linked to that party. search matches the handle, site and address, also of joined accounts. accountId is what the other party tools take. ${paging}`,
       read
+    ),
+    procedure(
+      'set_party_account_updates',
+      'SetAccountUpdates',
+      'Stop or resume the party updates of one live linked account. stopped=true leaves the account out of future updates of its party until stopped=false. The link, files, posts, history and folder stay, and so do downloads that already run. Maps, collections and downloads that you ask for yourself still work. list_party_profiles shows updatesStopped on a stopped account. Unlinking or transferring the account ends the choice. To mark a former handle use preview_party_accounts action=retire.',
+      { idempotentHint: true }
     ),
     procedure(
       'resolve_party_accounts',
@@ -498,7 +504,27 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'list_party_mapped_posts',
       'Mapped',
-      `List the posts that maps found on the linked accounts, with their coverage: saved, partial, missing, unknown (the number of files is not known) or unavailable. missing=true hides only the posts that are saved completely, so partial, unknown and unavailable posts stay in the list. id is the mappedId of other tools. Download what is missing with preview_party_downloads. ${paging}`,
+      `List the posts that maps found on the linked accounts, with their coverage: saved, partial, missing, unknown (the number of files is not known) or unavailable. missing=true hides only the posts that are saved completely, so partial, unknown and unavailable posts stay in the list. status keeps the posts of one kind: missing after a finished check, unverified while the check of the account is open. ids keeps exactly these posts. id is the mappedId of other tools. Download what is missing with preview_party_downloads. ${paging}`,
+      read
+    ),
+    defineMcpSchemaTool(
+      'get_party_update',
+      'Read the latest update for this party, including verified file totals and outstanding checks. Returns null if there is no update. This starts no work and cannot open sign-in.',
+      requests.Get,
+      async ({ partyId }, signal) => {
+        const result = await call('UpdateParty', { partyId, action: 'status' }, signal)
+        if (result === null) {
+          return null
+        }
+        const { noticeId: _notice, ...summary } = result
+        return summary
+      },
+      read
+    ),
+    procedure(
+      'get_party_mapped_post',
+      'Post',
+      'Read one mapped post in full, without starting anything: its counts, checked (false means that a count of zero is not final, because a check is unfinished or a file waits for a source decision), waiting files, recorded (a file of the post was seen before) and its files with name and state: present, copied (a copy elsewhere is on disk), missing, unavailable or changed. It lists at most 200 files; total counts all. transfer is the number of known files in the recorded download that a repair repeats as a whole, or null.',
       read
     ),
     ...createMcpPartyHealthTools(),

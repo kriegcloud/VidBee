@@ -9,13 +9,16 @@ import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
 import { pageMeta, showTile, visible, waitingMatch } from "./PartyEvidence.js";
-import { fail } from "./PartyStore.js";
+import { healthSelection, postEvidence } from "./PartyHealth.js";
+import { encodePartyJson, fail } from "./PartyStore.js";
 import type { Directory } from "./PartyDirectory.js";
+import type { Evidence } from "./PartyEvidence.js";
 import type { Session } from "./PartySession.js";
 import type { Store } from "./PartyStore.js";
 
 const TileRow = S.Struct({
   ...M.Tile.fields,
+  partialPost: M.Tile.fields.partialPost.pipe(S.fromJsonString, S.NullOr),
   verified: S.BooleanFromBit,
   excluded: S.BooleanFromBit,
   reference: S.BooleanFromBit,
@@ -24,6 +27,8 @@ const TileRow = S.Struct({
   direct: S.BooleanFromBit,
   sources: M.Origin.pipe(S.Array, S.fromJsonString),
 });
+const listedTile = ({ partialPost, ...tile }: typeof TileRow.Type): M.Tile =>
+  partialPost === null ? tile : { ...tile, partialPost };
 // CROSS JOIN keeps SQLite's direct attribution lookup on this item's files.
 // Starting from the Party's claims can read the whole account for each tile.
 const tileFields = `g.item_id id, i.version,i.kind,g.saved savedAt,g.verified,g.verdict,g.excluded,
@@ -37,6 +42,14 @@ const tileFields = `g.item_id id, i.version,i.kind,g.saved savedAt,g.verified,g.
       CROSS JOIN claim c ON c.account_id=s.account_id
       WHERE o.item_id=i.id AND c.party_id=g.party_id AND s.state IN ('supported','attached')) direct,
   (SELECT count(*) FROM occurrence WHERE item_id=i.id AND available=1) copies,
+  (SELECT json_object('id',m.id,'saved',p.saved,'expected',m.expected)
+    FROM occurrence o CROSS JOIN observation s ON s.occurrence_id=o.id
+    CROSS JOIN claim c ON c.account_id=s.account_id AND c.party_id=g.party_id
+    CROSS JOIN mapped_post m ON m.observed_id=s.observed_id AND m.listing=s.listing AND m.post=s.post
+    CROSS JOIN post_page p ON p.party_id=g.party_id AND p.account_id='' AND p.mapped_id=m.id
+    WHERE o.item_id=i.id AND o.current=1 AND o.available=1 AND s.state IN ('supported','attached')
+      AND p.coverage='partial' AND m.expected>p.saved AND p.saved>0
+    ORDER BY m.id LIMIT 1) partialPost,
   (SELECT count(*) FROM occurrence o JOIN observation s ON s.occurrence_id=o.id
    WHERE o.item_id=i.id AND s.state IN ('supported','attached')) sourceCount,
   (SELECT json_group_array(json_object('site',site,'account',handle,'listing',listing))
@@ -116,17 +129,43 @@ const PartyDetail = S.Struct({
 });
 const CopyRow = S.Struct({ id: S.String, path: S.String, available: S.BooleanFromBit });
 const PostRow = S.Struct({ ...M.Post.fields, repair: S.NullOr(M.Post.fields.repair.schema) });
+const PostAccount = S.Struct({ id: S.String, files: S.Int, posts: S.Int });
 const mappedFiles = `SELECT 1 FROM observation b JOIN occurrence o ON o.id=b.occurrence_id AND o.current=1
   JOIN claim c ON c.account_id=b.account_id AND c.party_id=p.party_id
   LEFT JOIN health_probe h ON h.occurrence_id=o.id
   WHERE b.observed_id=m.observed_id AND b.listing=m.listing AND b.post=m.post AND p.account_id IN ('',b.account_id)
     AND b.state IN ('supported','attached') AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=o.item_id)`;
+type Doubt = Effect.Success<Evidence["doubt"]>;
+const effectiveCoverage = (doubt: Doubt) =>
+  `CASE WHEN p.coverage='missing' AND ${postEvidence(doubt).unsure} THEN 'unknown' ELSE p.coverage END`;
+const statusFilter = (doubt: Doubt, status: M.PostStatus) => {
+  const coverage = effectiveCoverage(doubt);
+  if (status === "unverified") return `${coverage}='unknown' AND p.saved=0`;
+  return status === "uncounted" ? `${coverage}='unknown' AND p.saved>0` : `${coverage}='${status}'`;
+};
+const DetailRow = S.Struct({
+  ...PostRow.fields,
+  checked: S.BooleanFromBit,
+  recorded: S.BooleanFromBit,
+  waiting: S.Int,
+});
+const FileRow = S.Struct({
+  ...M.PostFile.fields,
+  excluded: S.BooleanFromBit,
+  total: S.Int,
+});
+const withRepair = ({ repair, ...post }: typeof PostRow.Type): M.Post => (repair === null ? post : { ...post, repair });
+/** The files that one post lists. A post seldom has more, and the answer says how many there are. */
+const postFiles = 200;
 const keptCopy = "EXISTS(SELECT 1 FROM occurrence v WHERE v.item_id=o.item_id AND v.available=1)";
 // Only "repeat" can restart a recorded download (see missingTasks). The planner refuses a post with a file it
 // cannot read and a post that a copy elsewhere completes, so those two give their reason instead. A former account is
 // no longer collected, so its posts have no repair.
-const mappedPosts = `SELECT m.id,a.standing,a.site,a.handle account,m.listing,m.post,m.url,a.url profileUrl,m.author,m.expected,
-  p.saved,CASE WHEN p.coverage='missing' AND ?=1 THEN 'unknown' ELSE p.coverage END coverage,
+const mappedPosts = (
+  doubt: Doubt,
+  table: "post_page" | "mapped_page" = "mapped_page"
+) => `SELECT m.id,a.standing,a.site,a.handle account,m.listing,m.post,m.url,a.url profileUrl,m.author,m.expected,
+  p.saved,${effectiveCoverage(doubt)} coverage,
   CASE WHEN a.standing='historical' OR p.coverage NOT IN ('partial','unavailable') THEN NULL
     WHEN EXISTS(${mappedFiles} AND h.state IS NOT NULL) THEN 'unreadable'
     WHEN EXISTS(${mappedFiles} AND o.available=0 AND b.task_id<>'' AND b.task_id NOT LIKE 'publisher:%'
@@ -135,7 +174,7 @@ const mappedPosts = `SELECT m.id,a.standing,a.site,a.handle account,m.listing,m.
     WHEN p.saved+(SELECT count(*) FROM (${mappedFiles} AND o.available=0 GROUP BY o.item_id))
       >=coalesce(m.expected,1) THEN 'copied'
     WHEN p.coverage='partial' THEN 'partial' ELSE 'new' END repair
-  FROM mapped_page p CROSS JOIN mapped_post m ON m.id=p.mapped_id CROSS JOIN account a ON a.id=m.observed_id`;
+  FROM ${table} p CROSS JOIN mapped_post m ON m.id=p.mapped_id CROSS JOIN account a ON a.id=m.observed_id`;
 const ItemVersion = S.Struct({
   version: S.Int,
   kind: M.Tile.fields.kind,
@@ -162,8 +201,10 @@ export const makeLibrary = ({
   db,
   session,
   directory,
+  evidence,
 }: {
   readonly db: Store;
+  readonly evidence: Pick<Evidence, "doubt">;
   readonly session: Session;
   readonly directory: Directory;
 }) => {
@@ -183,13 +224,15 @@ export const makeLibrary = ({
     return item;
   });
   const tile = (partyId: string, itemId: string) =>
-    db.one(
-      TileRow,
-      `SELECT ${tileFields} ${tileFrom}
+    db
+      .one(
+        TileRow,
+        `SELECT ${tileFields} ${tileFrom}
     WHERE g.party_id=? AND g.item_id=? AND g.excluded=0 AND ${showTile}`,
-      partyId,
-      itemId
-    );
+        partyId,
+        itemId
+      )
+      .pipe(Effect.map(listedTile));
   const forgettable = Effect.fnUntraced(function* (input: M.Request<"PreviewForget">) {
     const row = yield* db.one(
       ItemVersion,
@@ -256,15 +299,17 @@ export const makeLibrary = ({
           meta,
           total,
           (after, limit) =>
-            db.rows(
-              TileRow,
-              `SELECT ${tileFields} FROM ${table} g JOIN content i ON i.id=g.item_id WHERE ${conditions} AND (g.saved,g.item_id)<(?,?)
+            db
+              .rows(
+                TileRow,
+                `SELECT ${tileFields} FROM ${table} g JOIN content i ON i.id=g.item_id WHERE ${conditions} AND (g.saved,g.item_id)<(?,?)
        ORDER BY g.saved DESC,g.item_id DESC LIMIT ?`,
-              ...args,
-              after?.rank ?? Number.MAX_SAFE_INTEGER,
-              after?.id ?? "",
-              limit
-            ),
+                ...args,
+                after?.rank ?? Number.MAX_SAFE_INTEGER,
+                after?.id ?? "",
+                limit
+              )
+              .pipe(Effect.map(A.map(listedTile))),
           (row) => ({ id: row.id, rank: row.savedAt })
         );
       })
@@ -273,11 +318,36 @@ export const makeLibrary = ({
     db.read(
       Effect.gen(function* () {
         yield* directory.requireParty(input.partyId);
-        const { partial: incomplete } = yield* db.metadata;
+        const doubt = yield* evidence.doubt;
         const meta = yield* pageMeta(db, input.partyId);
         const args = [input.partyId, input.accountId ?? ""];
-        const where = `p.party_id=? AND p.account_id=?${input.missing === true ? " AND p.coverage<>'saved'" : ""}`;
-        const total = yield* db.number(`SELECT count(*) n FROM mapped_page p WHERE ${where}`, ...args);
+        const conditions = ["p.party_id=? AND p.account_id=?"];
+        if (input.missing === true) conditions.push("p.coverage<>'saved'");
+        if (input.status !== undefined) conditions.push(statusFilter(doubt, input.status));
+        // Explicit records (including a saved plan) keep their exact identifiers.
+        // An update can have a receipt on any one of several identical listings.
+        const table = input.ids === undefined ? "post_page" : "mapped_page";
+        if (input.update !== undefined) {
+          const shown = input.ids === undefined ? "coalesce(l.shown_id,r.mapped_id)" : "r.mapped_id";
+          conditions.push(`p.mapped_id IN (SELECT ${shown} FROM party_update_post r JOIN party_update u ON u.id=r.update_id
+            LEFT JOIN repeated_listing l ON l.mapped_id=r.mapped_id
+            WHERE r.update_id=? AND r.result=? AND u.party_id=? AND (?='' OR r.account_id=?))`);
+          args.push(
+            input.update.updateId,
+            input.update.result,
+            input.partyId,
+            input.accountId ?? "",
+            input.accountId ?? ""
+          );
+        }
+        if (input.ids !== undefined) {
+          conditions.push("p.mapped_id IN (SELECT value FROM json_each(?))");
+          const ids = yield* encodePartyJson(input.ids);
+          args.push(ids);
+        }
+        const where = A.join(conditions, " AND ");
+        const from = `${table} p${input.status === undefined ? "" : " CROSS JOIN mapped_post m ON m.id=p.mapped_id"}`;
+        const total = yield* db.number(`SELECT count(*) n FROM ${from} WHERE ${where}`, ...args);
         return yield* session.page(
           client,
           "mapped",
@@ -288,19 +358,91 @@ export const makeLibrary = ({
             db
               .rows(
                 PostRow,
-                `${mappedPosts} WHERE ${where} AND p.mapped_id>? ORDER BY p.mapped_id LIMIT ?`,
-                incomplete,
+                `${mappedPosts(doubt, table)} WHERE ${where} AND p.mapped_id>? ORDER BY p.mapped_id LIMIT ?`,
                 ...args,
                 after?.id ?? "",
                 limit
               )
-              .pipe(
-                Effect.map((rows) =>
-                  A.map(rows, ({ repair, ...post }) => (repair === null ? post : { ...post, repair }))
-                )
-              ),
+              .pipe(Effect.map(A.map(withRepair))),
           ascending
         );
+      })
+    );
+  const post = (input: M.Request<"Post">) =>
+    db.read(
+      Effect.gen(function* () {
+        yield* directory.requireParty(input.partyId);
+        const doubt = yield* evidence.doubt;
+        const { revision } = yield* db.metadata;
+        const { checked, recorded, waiting, ...row } = yield* db.one(
+          DetailRow,
+          `SELECT d.*,NOT ${postEvidence(doubt).unsure} checked,(SELECT count(DISTINCT o.item_id) ${postEvidence(doubt).waiting}) waiting,
+            EXISTS(SELECT 1 FROM observation b WHERE b.observed_id=m.observed_id AND b.listing=m.listing
+              AND b.post=m.post AND b.state IN ('supported','attached')) recorded
+          FROM (${mappedPosts(doubt)} WHERE p.party_id=? AND p.account_id=? AND p.mapped_id=?) d
+          JOIN mapped_post m ON m.id=d.id`,
+          input.partyId,
+          input.accountId ?? "",
+          input.mappedId
+        );
+        const query = healthSelection({ ...input, doubt });
+        // An older version of a file that is here again is not lost, so a row needs the state of its slot.
+        const rows = yield* db.rows(
+          FileRow,
+          `${query.sql}, listed AS (
+            SELECT f.item_id,f.occurrence_id,k.status,row_number() OVER (
+              PARTITION BY f.slot ORDER BY k.status DESC,o.available DESC,o.saved DESC,o.id) place
+            FROM files f JOIN slots k USING(account_id,mapped_id,slot) JOIN occurrence o ON o.id=f.occurrence_id
+            WHERE f.status=k.status
+          ) SELECT i.id itemId,i.kind,o.path name,CASE l.status WHEN 4 THEN iif(o.available=1,'present','copied')
+              WHEN 3 THEN 'changed' WHEN 2 THEN 'unavailable' ELSE 'missing' END state,
+            EXISTS(SELECT 1 FROM exclusion WHERE party_id=? AND item_id=i.id) excluded,count(*) OVER () total
+          FROM listed l JOIN occurrence o ON o.id=l.occurrence_id JOIN content i ON i.id=l.item_id
+          WHERE l.place=1 ORDER BY l.status DESC,o.path,i.id LIMIT ${postFiles}`,
+          ...query.args,
+          input.partyId
+        );
+        // A recorded download runs again as a whole. Its known files say how much that can be.
+        const transfer =
+          row.repair === "repeat"
+            ? yield* db.number(
+                `${query.sql} SELECT coalesce(max(n),0) n FROM (
+                  SELECT count(DISTINCT s.occurrence_id) n FROM observation s
+                  JOIN occurrence o ON o.id=s.occurrence_id AND o.current=1
+                  WHERE s.task_id IN (SELECT e.task_id FROM evidence e JOIN slots k USING(account_id,mapped_id,slot)
+                    WHERE k.status=1 AND e.status=1 AND e.task_id<>'' AND e.task_id NOT LIKE 'publisher:%')
+                  GROUP BY s.task_id)`,
+                ...query.args
+              )
+            : 0;
+        const accounts = yield* db.rows(
+          PostAccount,
+          `SELECT p.account_id id,
+            (SELECT count(*) FROM account_item g WHERE g.account_id=p.account_id AND g.party_id=p.party_id
+              AND g.excluded=0 AND ${showTile}) files,
+            (SELECT count(*) FROM post_page q WHERE q.party_id=p.party_id AND q.account_id=p.account_id) posts
+          FROM mapped_page p WHERE p.party_id=? AND p.mapped_id=? AND p.account_id<>'' AND (? IS NULL OR p.account_id=?)
+          LIMIT 2`,
+          input.partyId,
+          input.mappedId,
+          input.accountId ?? null,
+          input.accountId ?? null
+        );
+        const [account] = accounts;
+        return {
+          revision,
+          post: withRepair(row),
+          checked,
+          recorded,
+          waiting,
+          files: A.map(rows, ({ total: _, name, ...file }) => ({
+            ...file,
+            name: A.lastNonEmpty(Str.split(name, /[/\\]/)),
+          })),
+          total: rows[0]?.total ?? 0,
+          transfer: transfer > 1 ? transfer : null,
+          account: accounts.length === 1 && account !== undefined ? account : null,
+        } satisfies M.PostDetail;
       })
     );
   const questions = (partyId: string) =>
@@ -632,7 +774,7 @@ export const makeLibrary = ({
         return { ...page, copies, sources, parties, judgments, references, token };
       })
     );
-  return { eligible, forgettable, tile, gallery, mapped, sources, resolveSources, details, previewForget };
+  return { eligible, forgettable, tile, gallery, mapped, post, sources, resolveSources, details, previewForget };
 };
 /**
  * Library queries, source decisions and forget previews bound to the same directory and session.

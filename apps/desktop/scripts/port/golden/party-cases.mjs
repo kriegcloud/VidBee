@@ -27,6 +27,8 @@ export const PARTY_READ_TOOLS = [
   'list_party_library',
   'list_party_appearances',
   'list_party_mapped_posts',
+  'get_party_update',
+  'get_party_mapped_post',
   'list_party_sources',
   'get_party_item_details',
   'get_party_media',
@@ -133,6 +135,8 @@ export async function runPartyCases({ mcp, call }) {
   await call('images', 'list_party_library', { ...scoped, kind: 'image', accountId })
   await call('default', 'list_party_appearances', scoped)
   await call('default', 'list_party_mapped_posts', { ...scoped, accountId })
+  await call('default', 'get_party_update', scoped)
+  await call('unknown', 'get_party_mapped_post', { ...scoped, mappedId: 'golden-unknown' })
   await call('default', 'list_party_sources', scoped)
   await call('default', 'list_party_exclusions', scoped)
   await call('default', 'list_party_unavailable', scoped)
@@ -167,6 +171,11 @@ export async function runPartyCases({ mcp, call }) {
   await call('after-journey', 'get_party_status')
   await runPartyRenameCases(call, partyId, create)
   await runPartyWebsiteCases(call, partyId)
+  const linked = { partyId, accountId }
+  await call('stop', 'set_party_account_updates', { ...linked, stopped: true })
+  await call('stopped', 'list_party_profiles', linked)
+  await call('resume', 'set_party_account_updates', { ...linked, stopped: false })
+  await call('resumed', 'list_party_profiles', linked)
 }
 
 // The packaged discovery journey covers writes, real selected files and restarts.

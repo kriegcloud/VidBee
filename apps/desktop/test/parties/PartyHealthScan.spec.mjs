@@ -12,7 +12,7 @@ import { recoveryCandidates } from '../../src/main/lib/parties/PartyHealth.js'
 import { healthScan } from '../../src/main/lib/parties/PartyHealthScan.js'
 import { makePartyHost } from '../../src/main/lib/parties/PartyHost.entry.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
-import { beforeDiscovery } from './before-discovery.mjs'
+import { beforeDiscovery, beforePostCounts } from './before-discovery.mjs'
 
 const scope = { partyId: 'p', accountId: 'a', mappedId: 'm', listing: 'posts' }
 const fixture = Effect.fnUntraced(function* () {
@@ -207,6 +207,7 @@ it.effect(
       yield* app.db.exec('ALTER TABLE account DROP COLUMN standing')
       yield* app.db.exec('DROP TABLE download_item')
       yield* app.db.exec('DROP TABLE download_batch')
+      yield* beforePostCounts(app.db)
       yield* app.db.exec('ALTER TABLE mapped_post DROP COLUMN media')
       yield* app.db.exec('DROP TRIGGER health_forget')
       yield* app.db.exec('DROP TABLE health_probe')
@@ -240,7 +241,7 @@ it.effect(
       yield* app.db.exec('PRAGMA user_version=8')
       storage.close()
       const db = yield* storage.open
-      expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(24)
+      expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(26)
       expect(yield* db.number('SELECT count(*) n FROM observation')).toBe(19)
       expect(yield* db.number('SELECT count(*) n FROM health_probe')).toBe(0)
       expect(yield* db.number('SELECT count(*) n FROM health_scan')).toBe(0)

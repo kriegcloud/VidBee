@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  CircleDashed,
   Download,
   Ellipsis,
   FolderInput,
@@ -33,6 +34,7 @@ import type {
   FailureCode,
   LibraryQuery,
   Party,
+  PostStatus,
   Status,
   Summary,
   Tile
@@ -58,7 +60,7 @@ import {
   PartyMaintenance,
   PartyUnavailable
 } from './parties/PartyMaintenance'
-import { PartyMapped } from './parties/PartyMapped'
+import { PartyMapped, type PostTarget } from './parties/PartyMapped'
 import { type PartyFiles, PartyParts, requestedFiles } from './parties/PartyParts'
 import { PartyPortrait } from './parties/PartyPortrait'
 import {
@@ -76,16 +78,20 @@ import {
 import { partyProfileLinks } from './parties/PartyShortcuts.model'
 import { PartySocial } from './parties/PartySocial'
 import { PartyStartFailures } from './parties/PartyStartFailures'
+import { PartyTraining } from './parties/PartyTraining'
 import {
   EmptyPartyView,
   guardFocus,
+  openOverlays,
   PartyCover,
   PartyError,
   PartyGallery,
   PartyPageFooter,
   partyProfile,
-  partySite
+  partySite,
+  useReturnGuard
 } from './parties/PartyUI'
+import { PartyUpdateAction, PartyUpdateSummary, usePartyUpdate } from './parties/PartyUpdate'
 import { PartyViewer } from './parties/PartyViewer'
 import { PartyWebsiteLinks } from './parties/PartyWebsites'
 import { ChecksButton, ProfileChecks } from './parties/ProfileChecks'
@@ -265,9 +271,6 @@ const arrowControls = [
   'audio, video, .party-stage:not([data-kind="image"]), [role="slider"]',
   '.party-target-picker, [role="tablist"], [role="radiogroup"]'
 ].join(', ')
-const openOverlay =
-  ':is([role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"], dialog[open])' +
-  ':not([hidden], [aria-hidden="true"], [data-closed], [data-state="closed"])'
 
 /** Let fields with unsaved text handle Escape themselves. */
 const isPageEscape = (event: KeyboardEvent) => {
@@ -284,13 +287,26 @@ const isPageEscape = (event: KeyboardEvent) => {
 // Store only an entry key in navigation state. Handles and search terms stay in this window.
 interface DirectoryPoint {
   search: string
-  partyId: string
+  /** The row to return to. An edited search has none. */
+  partyId?: string
   offset?: number
-  rows: number
+  /** A new party has no previous position in the results for its name. */
+  depth?: { loaded: number; total: number }
 }
 const directoryPoints = MutableHashMap.empty<string, DirectoryPoint>()
 const directoryOrigin = (state: object) =>
   'partyDirectory' in state && typeof state.partyDirectory === 'string' ? state.partyDirectory : ''
+
+function shouldReadNextDirectoryPage(target: DirectoryPoint, page: LoadedPages<Summary>) {
+  if (!target.depth) {
+    // The first search for a newly created party can have several pages of similar names.
+    return page.rows.length < page.total
+  }
+  // The total cannot tell whether a row moved: one row can leave while another is renamed. So look
+  // one page past the old depth, or as far as the list grew, then stop if the row is not there.
+  const growth = page.total - target.depth.total
+  return page.rows.length < target.depth.loaded + Math.max(1, growth)
+}
 
 function rememberDirectory(entry: string, point: DirectoryPoint) {
   if (!entry) {
@@ -324,7 +340,8 @@ function Directory({
       Option.getOrUndefined(MutableHashMap.get(directoryPoints, entry)) ??
       Option.getOrUndefined(MutableHashMap.get(directoryPoints, origin))
   )
-  const restoreRow = useRef(point)
+  const restoreRow = useRef(point?.partyId ? point : undefined)
+  const guard = useReturnGuard()
   const [typed, setTyped] = useState(point?.search ?? '')
   const { search, onKeyDown } = usePartySearchField(typed)
   const directory = useRef<HTMLUListElement>(null)
@@ -367,18 +384,30 @@ function Directory({
     )
     const offset =
       row && pane ? row.getBoundingClientRect().top - pane.getBoundingClientRect().top : undefined
-    rememberDirectory(entry, { partyId, search, offset, rows: rows.data?.rows.length ?? 0 })
+    rememberDirectory(entry, {
+      partyId,
+      search,
+      offset,
+      depth: rows.data && { loaded: rows.data.rows.length, total: rows.data.total }
+    })
   }
   useLayoutEffect(() => {
     const target = restoreRow.current
     const list = directory.current
-    if (!(target && list) || waiting || rows.loading || rows.stale || !rows.data) {
+    if (!(target && list)) {
+      return
+    }
+    if (!guard.mayContinue(rows.error)) {
+      restoreRow.current = undefined
+      return
+    }
+    if (waiting || rows.loading || rows.error || rows.stale || !rows.data) {
       return
     }
     const row = Array.from(list.children).find(
       (el) => el.getAttribute('data-party') === target.partyId
     )
-    if (!row && rows.data.next && rows.data.rows.length < target.rows && !rows.error) {
+    if (!row && rows.data.next && shouldReadNextDirectoryPage(target, rows.data)) {
       rows.more()
       return
     }
@@ -392,7 +421,7 @@ function Directory({
     } else {
       ;(trigger ?? searchField.current)?.focus()
     }
-  }, [waiting, rows.loading, rows.stale, rows.data, rows.error, rows.more])
+  }, [guard, waiting, rows.loading, rows.stale, rows.data, rows.error, rows.more])
   return (
     <>
       <header className="party-row party-between party-directory-heading">
@@ -425,6 +454,8 @@ function Directory({
             maxLength={256}
             onChange={(event) => {
               restoreRow.current = undefined
+              // The next visit to this entry shows this search, not the one it came back with.
+              rememberDirectory(entry, { search: event.target.value })
               setTyped(event.target.value)
             }}
             onKeyDown={onKeyDown}
@@ -440,7 +471,17 @@ function Directory({
           <PartyFaces />
         </PartyTools>
       </div>
-      <PartyError code={rows.error} retry={rows.retry} />
+      <PartyError
+        code={rows.error}
+        retry={() => {
+          if (restoreRow.current) {
+            // This button goes away. Keep the focus in place until the row is back.
+            searchField.current?.focus()
+            guard.retry()
+          }
+          rows.retry()
+        }}
+      />
       {rows.data?.rows.length === 0 && (
         <EmptyPartyView
           action={
@@ -481,9 +522,10 @@ function Directory({
               <PartyCover cover={party.cover} name={party.name} portrait={party.portrait} />
               <strong>
                 <bdi>{party.name}</bdi>
-                {party.matchedAccounts?.map(({ site, account }) => (
+                {party.matchedAccounts?.map(({ site, account, standing }) => (
                   <small className="party-entry-match" key={JSON.stringify([site, account])}>
                     {partySite(site)} <bdi>@{account}</bdi>
+                    {standing === 'historical' && ` · ${t('partyAccounts.former')}`}
                   </small>
                 ))}
               </strong>
@@ -520,8 +562,7 @@ function Directory({
             // A previous search or a full first page may hide the new party.
             rememberDirectory(entry, {
               search: search || (rows.data?.total ?? 48) >= 48 ? party.name : '',
-              partyId: party.id,
-              rows: 48
+              partyId: party.id
             })
             void navigate({
               to: '/parties/$partyId',
@@ -547,7 +588,22 @@ interface ViewFilters {
   references: boolean
   /** Hide fully saved posts in Posts. */
   missing: boolean
+  /** Show only the posts with this save status in Posts. */
+  status?: PostStatus
   verdict?: Verdict
+}
+
+/** Where a link between Library and Posts came from. */
+interface TrailStep {
+  filters: ViewFilters
+  target?: PostTarget
+  gallery?: LibraryPoint
+}
+
+interface LibraryPoint {
+  point?: GalleryPoint
+  filters: ViewFilters
+  rows: number
 }
 
 interface ViewerSelection {
@@ -612,6 +668,9 @@ function PartyDetail({
       defaultFilters
   )
   const [viewer, setViewer] = useState<ViewerSelection>({ session: 0 })
+  const [trail, setTrail] = useState<readonly TrailStep[]>([])
+  const [postTarget, setPostTarget] = useState<PostTarget>()
+  const trailButton = useRef<HTMLButtonElement>(null)
   const selected = viewer.item
   const activeSession = useRef(0)
   const [skipAutoSelect, setSkipAutoSelect] = useState(false)
@@ -619,10 +678,9 @@ function PartyDetail({
   const [masonry, setMasonry] = useState(true)
   const tilePoint = useRef<GalleryPoint | undefined>(undefined)
   const tileReturn = useRef<'loading' | 'extended' | undefined>(undefined)
-  const libraryPoint = useRef<
-    { point?: GalleryPoint; filters: ViewFilters; rows: number } | undefined
-  >(undefined)
+  const libraryPoint = useRef<LibraryPoint | undefined>(undefined)
   const backToLibrary = useRef(false)
+  const guard = useReturnGuard()
   const [filtersOpen, setFiltersOpen] = useState(false)
   const filtersId = useId()
   const moveScopeId = useId()
@@ -664,9 +722,26 @@ function PartyDetail({
   const selectViewer = useCallback((item?: Tile, focus?: ViewerFocus) => {
     advance.current = undefined
     tileReturn.current = undefined
+    if (!(item || focus)) {
+      // Nothing leads back to the tile of this file, for example after it was moved or hidden.
+      tilePoint.current = undefined
+      tileTrigger.current = null
+    }
     step.current = focus
     activeSession.current += 1
     setViewer({ session: activeSession.current, item, originalId: item?.id })
+  }, [])
+
+  /** Whoever goes on before a return has finished stays there, also on a later visit. */
+  const endReturn = useCallback(() => {
+    if (restore.current) {
+      restore.current = undefined
+      transcriptReturn = undefined
+    }
+    if (backToLibrary.current) {
+      backToLibrary.current = false
+      libraryPoint.current = undefined
+    }
   }, [])
 
   useEffect(() => {
@@ -812,8 +887,17 @@ function PartyDetail({
 
   useLayoutEffect(() => {
     const point = restore.current
+    if (!point) {
+      return
+    }
+    if (!guard.mayContinue(media.error)) {
+      endReturn()
+      // A review must not open its first file under someone who went on.
+      setSkipAutoSelect(true)
+      return
+    }
     // After a failure the user decides when to read on.
-    if (!point || media.loading || media.error || !media.data || !galleryTitle.current) {
+    if (media.loading || media.error || !media.data || !galleryTitle.current) {
       return
     }
     // The scroll position only fits when as many files are on the page as before.
@@ -846,7 +930,16 @@ function PartyDetail({
     tileTrigger.current =
       root?.querySelector<HTMLElement>('.party-tile[aria-pressed="true"]') ?? null
     control.focus({ preventScroll: true })
-  }, [media.data, media.error, media.loading, media.more, shown?.id, selectViewer])
+  }, [
+    endReturn,
+    guard,
+    media.data,
+    media.error,
+    media.loading,
+    media.more,
+    shown?.id,
+    selectViewer
+  ])
 
   const openTranscript = (taskId: string) => {
     if (!shown) {
@@ -880,7 +973,7 @@ function PartyDetail({
       const trigger = tileTrigger.current
       const point = tilePoint.current
       const pending = tileReturn.current
-      const moved = pending && document.activeElement !== galleryTitle.current
+      const moved = pending && !guard.mayContinue()
       // An update can move the last picture to the next page. Read that page once
       // before falling back to a neighbour. A newer focus choice takes priority.
       if (point && view === 'library' && !moved && !media.error) {
@@ -890,6 +983,7 @@ function PartyDetail({
           if (!pending) {
             // The viewer just unmounted. Give focus a stable home during the read.
             galleryTitle.current?.focus({ preventScroll: true })
+            guard.begin()
             tileReturn.current = 'loading'
           }
           if (!media.loading && extend) {
@@ -938,7 +1032,7 @@ function PartyDetail({
     ) {
       panel.scrollIntoView({ block: 'start' })
     }
-  }, [viewer.session, view, tiles, media.loading, media.error, media.data?.next, media.more])
+  }, [guard, viewer.session, view, tiles, media.loading, media.error, media.data?.next, media.more])
 
   useEffect(() => {
     const pending = advance.current
@@ -1041,44 +1135,67 @@ function PartyDetail({
   const changeFilters = (delta: Partial<ViewFilters>, reviewItem?: Tile) => {
     setToMove([])
     setMoveResult(undefined)
-    restore.current = undefined
+    endReturn()
     tilePoint.current = undefined
     selectViewer(reviewItem, reviewItem ? 'question' : undefined)
     setSkipAutoSelect(false)
     setNotice(undefined)
     setFilters((previous) => ({ ...previous, ...delta }))
   }
+  const rememberLibrary = (): LibraryPoint | undefined => {
+    if (view !== 'library') {
+      return
+    }
+    const root = galleryTitle.current
+    const point = tilePoint.current ?? (root ? rememberGallery(root) : undefined)
+    tilePoint.current = undefined
+    return { point, rows: media.data?.rows.length ?? 0, filters }
+  }
+  /** Call this after `changeFilters`, which ends every earlier return. */
+  const returnToLibrary = (point: LibraryPoint) => {
+    libraryPoint.current = point
+    backToLibrary.current = true
+    guard.begin()
+  }
   const changeView = (next: View) => {
     if (next === view) {
       return
     }
-    if (view === 'library') {
-      const root = galleryTitle.current
-      libraryPoint.current = {
-        point: tilePoint.current ?? (root ? rememberGallery(root) : undefined),
-        rows: media.data?.rows.length ?? 0,
-        filters
-      }
-      tilePoint.current = undefined
-    }
-    if (next === 'library' && libraryPoint.current) {
-      const earlier = libraryPoint.current
-      backToLibrary.current = true
-      changeFilters({ ...earlier.filters, kind: earlier.filters.kind, missing: filters.missing })
+    setTrail([])
+    setPostTarget(undefined)
+    const point = rememberLibrary() ?? libraryPoint.current
+    if (next === 'library' && point) {
+      changeFilters({
+        ...point.filters,
+        kind: point.filters.kind,
+        missing: filters.missing,
+        status: filters.status
+      })
+      returnToLibrary(point)
       return
     }
     changeFilters({ view: next })
+    libraryPoint.current = point
   }
   useLayoutEffect(() => {
     const prior = libraryPoint.current
-    if (
-      !(backToLibrary.current && prior) ||
-      view !== 'library' ||
-      !tiles ||
-      !galleryTitle.current ||
-      media.loading ||
-      media.error
-    ) {
+    const title = galleryTitle.current
+    if (!(backToLibrary.current && prior && title) || view !== 'library') {
+      return
+    }
+    if (!guard.mayContinue(media.error)) {
+      endReturn()
+      return
+    }
+    if (media.error) {
+      return
+    }
+    if (!tiles || media.loading) {
+      if (prior.point && document.activeElement === document.body) {
+        // The button that led here is gone. Give focus a stable home during the read.
+        title.focus({ preventScroll: true })
+        guard.begin()
+      }
       return
     }
     const found = prior.point && tiles.some((item) => item.id === prior.point?.id)
@@ -1089,13 +1206,45 @@ function PartyDetail({
       media.more()
       return
     }
-    backToLibrary.current = false
-    libraryPoint.current = undefined
-    if (prior.point && !restoreGallery(galleryTitle.current, prior.point, true)) {
-      galleryTitle.current.focus({ preventScroll: true })
+    endReturn()
+    if (prior.point && !restoreGallery(title, prior.point, true)) {
+      title.focus({ preventScroll: true })
     }
-  }, [view, tiles, media.data?.next, media.error, media.loading, media.more])
+  }, [endReturn, guard, view, tiles, media.data?.next, media.error, media.loading, media.more])
 
+  const unfiltered = { ...defaultFilters, kind: undefined, status: undefined, verdict: undefined }
+  /** Follow a link between Library and Posts. Back restores the filters and, in Posts, the post. */
+  const followLink = (next: Partial<ViewFilters>, target?: PostTarget) => {
+    const gallery = rememberLibrary()
+    setTrail((steps) => [...steps, { filters, target, gallery }])
+    setPostTarget(undefined)
+    changeFilters({ ...unfiltered, ...next })
+    if (gallery) {
+      libraryPoint.current = gallery
+    }
+    requestAnimationFrame(() => trailButton.current?.focus())
+  }
+  const showPostResult = (destination: PostTarget) => {
+    followLink({ view: 'mapped' }, postTarget)
+    setPostTarget(destination)
+  }
+  const origin = trail.at(-1)
+  const goBack = () => {
+    if (!origin) {
+      return
+    }
+    setTrail(trail.slice(0, -1))
+    setPostTarget(origin.target)
+    changeFilters({ ...unfiltered, ...origin.filters })
+    if (origin.gallery?.point) {
+      returnToLibrary(origin.gallery)
+    } else if (origin.filters.view !== 'mapped') {
+      tileTrigger.current = null
+      selectViewer(undefined, 'gallery')
+    } else if (!origin.target?.mappedId) {
+      requestAnimationFrame(() => accountSelect.current?.focus())
+    }
+  }
   const closeViewer = useCallback(() => {
     selectViewer(undefined, 'gallery')
     setSkipAutoSelect(true)
@@ -1137,7 +1286,7 @@ function PartyDetail({
       if (
         (target !== document.body && !panel.contains(target)) ||
         target.closest(arrowControls) ||
-        document.querySelector(openOverlay)
+        openOverlays(document).length > 0
       ) {
         return
       }
@@ -1178,6 +1327,7 @@ function PartyDetail({
   }
   const openTile = (item: Tile, trigger: HTMLElement) => {
     setMoveResult(undefined)
+    endReturn()
     tileTrigger.current = trigger
     tilePoint.current = rememberGallery(trigger, trigger)
     selectViewer(item, 'heading')
@@ -1214,12 +1364,28 @@ function PartyDetail({
       setUnavailableOpen(true)
     } else {
       // Only the unfiltered library shows exactly the counted files.
-      libraryPoint.current = undefined
-      backToLibrary.current = false
+      setTrail([])
+      setPostTarget(undefined)
       changeFilters({ ...defaultFilters, missing: filters.missing, kind: undefined })
+      libraryPoint.current = undefined
       tileTrigger.current = null
       selectViewer(undefined, 'gallery')
     }
+  }
+  /** After a face in another account's file was confirmed, `all` also drops the shared filters. */
+  const showConfirmed = (all: boolean) => {
+    const point = rememberLibrary() ?? libraryPoint.current
+    setTrail([])
+    setPostTarget(undefined)
+    changeFilters({
+      view: 'appearances',
+      verdict: 'appears',
+      ...(all ? { accountId: '', kind: undefined } : {})
+    })
+    libraryPoint.current = point
+    tileTrigger.current = null
+    selectViewer(undefined, 'gallery')
+    setSkipAutoSelect(true)
   }
   const handleAccountsOpen = (open: boolean) => {
     setAccountsOpen(open)
@@ -1317,6 +1483,8 @@ function PartyDetail({
     </p>
   )
   const data = party.data
+  const viewCounts = { library: data?.items, mapped: data?.mapped, appearances: undefined }
+  const update = usePartyUpdate(partyId, index.revision, index.acceptRevision)
   // An account has one gap for each cause. Missing files belong to Check files.
   const uncheckedAccounts = data?.gaps.filter(({ cause }) => cause === 'map').length ?? 0
   usePartyPaste(data)
@@ -1326,7 +1494,15 @@ function PartyDetail({
     mediaKind,
     ...(view === 'library' ? [confirmed, hideAbsent, references] : [verdict])
   ].filter(Boolean).length
+  const knownPosts = accountId ? selectedAccount?.posts : data?.mapped
+  // Files and posts are different numbers, so the count says which one it is.
+  const postsLink = view === 'library' && !!knownPosts && (
+    <Button onClick={() => followLink({ view: 'mapped', accountId })} size="sm" variant="outline">
+      {t('partyPostDetail.knownPosts', { count: knownPosts })}
+    </Button>
+  )
   const hasFilters = filterCount > 0 || (view === 'library' && !!typed.trim())
+  const onlyAccount = view === 'library' && accountId && filterCount === 1 && !typed.trim()
   const clearFilters = () => {
     changeFilters(
       view === 'library'
@@ -1406,12 +1582,24 @@ function PartyDetail({
                 {t('parties.accountCount', { count: data.accounts })}
               </p>
               <PartyParts counts={data} onOpen={openFiles} />
+              {!!data.partialPosts && (
+                <button
+                  className="party-partial-posts"
+                  onClick={() => followLink({ view: 'mapped', status: 'partial' }, postTarget)}
+                  type="button"
+                >
+                  <CircleDashed aria-hidden="true" size={14} />
+                  {t('partyUpdate.partial', { count: data.partialPosts })}
+                  <ChevronRight aria-hidden="true" size={13} />
+                </button>
+              )}
               <PartyActivity
                 downloads={index.error ? undefined : index.status?.downloads}
                 partyId={partyId}
               />
               <PartyWebsiteLinks onMore={() => openAccounts()} websites={websites.data} />
             </div>
+            {data.accounts > 0 && <PartyUpdateAction update={update} />}
             <PartyTools compact>
               {view === 'library' && (
                 <PartySocial
@@ -1433,7 +1621,12 @@ function PartyDetail({
                   void navigate({
                     to: '/parties',
                     search: {},
-                    state: (previous) => ({ ...previous, downloadBatch: id })
+                    // The dialog takes the focus there, so no row may ask for it as well.
+                    state: (previous) => ({
+                      ...previous,
+                      partyDirectory: undefined,
+                      downloadBatch: id
+                    })
                   })
                 }
                 partyId={partyId}
@@ -1448,7 +1641,11 @@ function PartyDetail({
               />
               {data.kind === 'person' && (
                 <>
-                  <PartyFaces name={data.name} partyId={partyId} />
+                  <PartyFaces
+                    name={data.name}
+                    onShowConfirmed={() => showConfirmed(true)}
+                    partyId={partyId}
+                  />
                   <PartyCuration name={data.name} partyId={partyId} revision={index.revision} />
                 </>
               )}
@@ -1457,6 +1654,11 @@ function PartyDetail({
               )}
             </PartyTools>
           </header>
+          <PartyUpdateSummary
+            onAccounts={() => openAccounts()}
+            openPosts={showPostResult}
+            update={update}
+          />
           <PartyError code={folders.error} retry={folders.retry} />
           <PartyError code={websites.error} retry={websites.retry} />
           <div className="party-controls">
@@ -1485,15 +1687,20 @@ function PartyDetail({
                   )}
                   <button
                     aria-current={view === value ? 'page' : undefined}
+                    aria-label={
+                      viewCounts[value] === undefined
+                        ? undefined
+                        : `${t(`parties.${value}`)} ${viewCounts[value]}`
+                    }
                     onClick={() => changeView(value)}
                     type="button"
                   >
                     {t(`parties.${value}`)}
-                    {value !== 'appearances' && (
+                    {viewCounts[value] !== undefined && (
                       <span
                         aria-hidden="true"
                         className="party-tab-count"
-                        data-count={value === 'library' ? data.items : data.mapped}
+                        data-count={viewCounts[value]}
                       />
                     )}
                   </button>
@@ -1628,6 +1835,18 @@ function PartyDetail({
             )}
           </div>
           <PartyStartFailures partyId={partyId} revision={index.revision} />
+          {origin && (
+            <div className="party-row party-trail">
+              <Button onClick={goBack} ref={trailButton} size="sm" variant="outline">
+                <ChevronLeft aria-hidden="true" />
+                {t(
+                  origin.filters.view === 'mapped'
+                    ? 'partyPostDetail.backToPosts'
+                    : 'partyPostDetail.backToFiles'
+                )}
+              </Button>
+            </div>
+          )}
           <PartyError
             code={profiles.error ?? lookup.error}
             retry={profiles.error ? profiles.retry : lookup.retry}
@@ -1648,17 +1867,51 @@ function PartyDetail({
               accountId={accountId}
               key={JSON.stringify([partyId, accountId])}
               missing={filters.missing}
-              onMissing={(missing) => setFilters((previous) => ({ ...previous, missing }))}
+              onLibrary={(from) =>
+                followLink(
+                  { view: 'library', accountId: from.accountId ?? '' },
+                  { ...postTarget, mappedId: from.mappedId }
+                )
+              }
+              onMissing={(missing) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  missing,
+                  ...(missing ? { status: undefined } : {})
+                }))
+              }
               onPlan={setPlan}
+              onStatus={(status) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  status,
+                  ...(status ? { missing: false } : {})
+                }))
+              }
+              onTarget={setPostTarget}
               partyId={partyId}
               profiles={(selectedAccount && !listedAccount
                 ? [...accounts, selectedAccount]
                 : accounts
               ).filter((profile) => profile.standing === 'live')}
               revision={index.revision}
+              savedFiles={accountId ? selectedAccount?.files : data.items}
+              status={filters.status}
+              target={postTarget}
             />
           ) : (
             <section aria-label={t(`parties.${view}`)} className="party-view-content">
+              {view === 'appearances' && data.kind === 'person' && (
+                <div className="party-row party-people-tools">
+                  <PartyTraining name={data.name} partyId={partyId} revision={index.revision} />
+                  <PartyFaces
+                    name={data.name}
+                    onShowConfirmed={() => showConfirmed(true)}
+                    partyId={partyId}
+                    suggestions
+                  />
+                </div>
+              )}
               <PartyError
                 code={counts.error && view === 'appearances' ? counts.error : undefined}
                 retry={counts.retry}
@@ -1668,6 +1921,7 @@ function PartyDetail({
                 retry={() => {
                   const control = stageHeading.current ?? galleryTitle.current
                   control?.focus()
+                  guard.retry()
                   media.retry()
                 }}
               />
@@ -1701,6 +1955,7 @@ function PartyDetail({
                     item={shown}
                     key={viewer.session}
                     next={after || (media.data?.next && !media.loading) ? nextFile : undefined}
+                    onConfirmed={() => showConfirmed(false)}
                     onExclude={(itemId) => {
                       removeFromSelection(viewer.originalId ?? shown.id, itemId)
                       if (viewer.session === activeSession.current) {
@@ -1757,6 +2012,7 @@ function PartyDetail({
                     waiting={waiting}
                   />
                 </h2>
+                {accountId && !!media.data?.rows.length && postsLink}
                 {view === 'library' && accountId && (
                   <div className="party-account-move">
                     <Button
@@ -1782,18 +2038,20 @@ function PartyDetail({
               {media.data?.rows.length === 0 && !shown && (
                 <EmptyPartyView
                   action={
-                    !hasFilters &&
-                    view === 'library' &&
-                    data.accounts === 0 && (
+                    !hasFilters && view === 'library' && data.accounts === 0 ? (
                       <Button onClick={() => openAccounts()} size="sm" variant="outline">
                         {t('parties.linkAccounts')}
                       </Button>
+                    ) : (
+                      postsLink
                     )
                   }
                 >
                   {t(
                     hasFilters
-                      ? 'partySocial.noMediaMatches'
+                      ? onlyAccount
+                        ? 'partyPostDetail.emptyAccount'
+                        : 'partySocial.noMediaMatches'
                       : view === 'appearances'
                         ? 'parties.noAppearances'
                         : hasOtherFiles
@@ -1815,6 +2073,18 @@ function PartyDetail({
                 kept={!(waiting || media.error)}
                 masonry={view === 'library' && masonry}
                 onOpen={openTile}
+                onPost={
+                  view === 'library'
+                    ? (mappedId, trigger) => {
+                        const tile =
+                          trigger.parentElement?.querySelector<HTMLButtonElement>('.party-tile')
+                        if (tile) {
+                          tilePoint.current = rememberGallery(tile, tile)
+                        }
+                        showPostResult({ mappedId })
+                      }
+                    : undefined
+                }
                 selection={
                   view === 'library'
                     ? {

@@ -1,5 +1,7 @@
 import * as Effect from "effect/Effect";
 import { withPartyHost } from "./PartyHost.entry.js";
+import { isAgent } from "./PartySession.js";
+import { fail } from "./PartyStore.js";
 import type { PartyFailure, Request, requests } from "../../../shared/Parties.model.js";
 import type { PartyServices } from "./PartyServices.js";
 
@@ -58,6 +60,8 @@ export const partyOperations = {
   Rename: (input: Request<"Rename">, _client: number) => edit((app) => app.directory.rename(input)),
   SetPortrait: (input: Request<"SetPortrait">, _client: number) => withPartyHost((host) => host.setPortrait(input)),
   Profiles: (input: Request<"Profiles">, client: number) => library((app) => app.directory.profiles(client, input)),
+  SetAccountUpdates: (input: Request<"SetAccountUpdates">, _client: number) =>
+    withPartyHost((host) => host.setAccountUpdates(input)),
   ResolveAccounts: (input: Request<"ResolveAccounts">, _client: number) =>
     library((app) => app.db.read(app.directory.resolve(input.urls))),
   DiscoverAccounts: (input: Request<"DiscoverAccounts">, client: number) =>
@@ -112,6 +116,7 @@ export const partyOperations = {
   Appearances: (input: Request<"Appearances">, client: number) =>
     library((app) => app.library.gallery(client, input, "appearances")),
   Mapped: (input: Request<"Mapped">, client: number) => library((app) => app.library.mapped(client, input)),
+  Post: (input: Request<"Post">, _client: number) => library((app) => app.library.post(input)),
   Sources: (input: Request<"Sources">, client: number) => library((app) => app.library.sources(client, input)),
   Details: (input: Request<"Details">, client: number) => library((app) => app.library.details(client, input)),
   OpenMedia: (input: Request<"OpenMedia">, _client: number) => library((app) => app.media.open(input)),
@@ -148,6 +153,8 @@ export const partyOperations = {
   Folders: (input: Request<"Folders">, _client: number) => withPartyHost((host) => host.folders(input)),
   SetFolder: (input: Request<"SetFolder">, _client: number) => withPartyHost((host) => host.setFolder(input)),
   AddLinks: (input: Request<"AddLinks">, _client: number) => withPartyHost((host) => host.addLinks(input)),
+  UpdateParty: (input: Request<"UpdateParty">, client: number) =>
+    isAgent(client) && input.action !== "status" ? fail("invalid") : withPartyHost((host) => host.updateParty(input)),
   MapQueue: (input: Request<"MapQueue">, _client: number) => withPartyHost((host) => host.mapQueue(input)),
   ControlMapQueue: (input: Request<"ControlMapQueue">, _client: number) =>
     withPartyHost((host) => host.controlMapQueue(input)),

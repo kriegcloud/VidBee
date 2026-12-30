@@ -254,9 +254,9 @@ async function renameJourney(u, file) {
   await rename(u, former)
 }
 
-async function link(u, { saved, paste }, { parties: p, partyAccounts: a } = l) {
+async function link(u, { saved, paste }, { parties: p, partyAccounts: a, partyAccountActions: actions } = l) {
   await u.click(p.accounts, { scope: tabs, prefix: true })
-  await u.click(a.addLinks, { scope: dialog, selector: 'nav button' })
+  await u.click(actions.linkAccount, { scope: dialog })
   await u.first('textarea', dialog)
   if (saved) await u.click(saved, { scope: dialog, selector: 'input[type="checkbox"]' })
   if (paste) await u.field(`${dialog} textarea`, paste)
@@ -280,6 +280,9 @@ async function link(u, { saved, paste }, { parties: p, partyAccounts: a } = l) {
     await u.expectText(dialog, a.previewPasted)
   }
   await u.expectText(dialog, done)
+  await u.first('.party-account-row[aria-current="true"]', dialog)
+  await until('focus on a newly linked account', () => u.evaluate(() =>
+    document.activeElement?.matches('.party-account-row[aria-current="true"]')))
   await dismiss(u)
 }
 
@@ -292,7 +295,7 @@ async function websitesJourney(u, owned, profile) {
   const links = '.party-heading .party-websites'
   const boxed = () => u.view(`document.querySelector('${dialog} textarea')?.value`)
   await u.click(p.accounts, { scope: tabs, prefix: true })
-  await u.click(a.addLinks, { scope: dialog, selector: 'nav button' })
+  await u.click(l.partyAccountActions.linkAccount, { scope: dialog })
   await u.field(`${dialog} textarea`, [
     profile, 'imdb.com/name/nm0000000/?ref_=demo', `${portfolio}?utm_source=demo`,
     'https://studio.example.org/about', 'https://press.example.org/kit', post
@@ -371,7 +374,7 @@ async function back(u) {
 async function mappedRows(u, expected) {
   await until('mapped posts and coverage', async () => {
     const rows = await u.view(`[...document.querySelectorAll('.party-post')].map(row => [
-      row.querySelector('strong').textContent, ...[...row.querySelectorAll(':scope > span')].map(n => n.textContent)
+      row.querySelector('.party-post-open').textContent, ...[...row.querySelectorAll(':scope > span')].map(n => n.textContent)
     ]).sort((left,right) => left[0].localeCompare(right[0]))`)
     return JSON.stringify(rows) === JSON.stringify([...expected].sort((left, right) => left[0].localeCompare(right[0])))
   })
@@ -415,17 +418,21 @@ async function verifyIndexedFiles(owned, fixture) {
 const headingCounts = (u, count) =>
   u.expectText('.party-heading', fill(p[count === 1 ? 'inLibrary_one' : 'inLibrary_other'], { count }))
 
-async function refresh(u) {
+async function refresh(u, { pointer = false } = {}) {
   await u.cdp.send('Page.bringToFront')
-  // Refresh can be below thumbnails that are still loading. Exercise the keyboard path.
-  const refreshButton = u.node('.party-index', 'button:enabled', p.refresh)
-  await until('focus on Refresh', () => u.view(`(() => {
-    const button = ${refreshButton}
-    if (!button) return false
-    button.focus()
-    return button === document.activeElement
-  })()`))
-  await u.key('Enter', 13)
+  if (pointer) {
+    await u.click(p.refresh, { scope: '.party-index', selector: 'button:enabled' })
+  } else {
+    // Refresh can be below thumbnails that are still loading. Exercise the keyboard path.
+    const refreshButton = u.node('.party-index', 'button:enabled', p.refresh)
+    await until('focus on Refresh', () => u.view(`(() => {
+      const button = ${refreshButton}
+      if (!button) return false
+      button.focus()
+      return button === document.activeElement
+    })()`))
+    await u.key('Enter', 13)
+  }
   await until('refresh and verification idle', async () => {
     const result = await u.text('.party-index')
     return result.includes(p.updated.split('{{')[0]) && !/awaiting verification/i.test(result) &&
@@ -574,7 +581,7 @@ async function launcherModes(u, observer) {
   const toggle = `[role="checkbox"]`
   const clickX = async () => {
     const groupIndex = await u.view(`[...document.querySelectorAll('.party-map-group')].findIndex(group =>
-      [...group.querySelectorAll('.party-post strong')].some(post => post.textContent === ${JSON.stringify(posts.stage)}))`)
+      [...group.querySelectorAll('.party-post-open')].some(post => post.textContent === ${JSON.stringify(posts.stage)}))`)
     assert(groupIndex >= 0, 'Missing X map group')
     await u.click(p.openProfileControls, { scope: '.party-view-content', index: groupIndex })
     await u.expectText(dialog, l.mapAutoDownload.label)
@@ -816,13 +823,33 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await createParty(u, 'Sol', 'person')
   await createParty(u, 'Northline', 'collective')
   // A group needs no profile. It stays in the directory even with no files.
+  assert.equal(await u.count(null, '.party-update-button'), 0)
   const directory = () => u.click(p.title, { scope: '.party-breadcrumb' })
   const openGroup = () => u.click('Northline', { selector: '.party-entry strong', prefix: true })
   await directory()
+  // A short pane makes even these three entries scroll. Offscreen account labels
+  // must stay in the directory or centering a row can scroll the title bar too.
+  const size = await u.view('({ width: innerWidth, height: innerHeight })')
+  try {
+    await u.cdp.resize(1280, 300)
+    await until('a scrollable directory', () => u.evaluate(() =>
+      innerHeight === 300 && document.querySelectorAll('.party-directory:not([inert]) .party-entry').length >= 3))
+    const position = await u.evaluate(() => {
+      const pane = document.querySelector('.party-page').parentElement
+      const shell = pane.parentElement
+      document.querySelector('.party-directory > li:last-child .party-entry').scrollIntoView({ block: 'center' })
+      return { directory: pane.scrollTop, shell: shell.scrollTop, overflow: shell.scrollHeight - shell.clientHeight }
+    })
+    assert(position.directory > 0, 'The directory did not scroll')
+    assert.equal(position.shell, 0, 'Centering a party moved the title bar')
+    assert.equal(position.overflow, 0, 'Directory rows escaped the scroll pane')
+  } finally {
+    await u.cdp.resize(size.width, size.height)
+  }
   await openGroup()
   await nameHeading(u, 'Northline')
   await u.expectText('.party-heading', fill(p.accountCount_other, { count: 0 }))
-  await refresh(u)
+  await refresh(u, { pointer: true })
   await link(u, { saved: fill(a.selectProfile, { site: 'X', account: 'northline' }) })
   await link(u, { paste: accounts.instagram })
   await headingCounts(u, 3)
@@ -847,6 +874,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
     document.activeElement.querySelectorAll('.party-entry-match').length === 2, search))
   await u.key('Enter', 13)
   await galleryNames(u, members)
+  assert.equal(await u.count(null, '.party-update-button'), 1)
   assert.deepEqual(queue(owned), prior, 'Browsing a party started work')
   await open(u, names.b)
   await image(u, names.b)
@@ -867,6 +895,21 @@ async function indexJourney(u, run, observer, owned, fixture) {
     [posts.missing, p.coverage_missing, p.planDownload + saved(0, 1)]
   ])
   await u.screenshot('mapped')
+  await u.select('.party-post-status', 'missing')
+  await mappedRows(u, [[posts.missing, p.coverage_missing, p.planDownload + saved(0, 1)]])
+  await u.click(posts.missing, { selector: '.party-post-open' })
+  await u.expectText('.party-post-detail h2', posts.missing)
+  await u.expectText('.party-post-detail', saved(0, 1))
+  await u.expectText('.party-post-detail', l.partyPostDetail.checkedZero)
+  await u.screenshot('missing-post')
+  await u.key('Escape', 27)
+  await until('same post has focus', () => u.evaluate((post) =>
+    document.activeElement.matches('.party-post-open') && document.activeElement.textContent === post,
+    posts.missing))
+  await mappedRows(u, [[posts.missing, p.coverage_missing, p.planDownload + saved(0, 1)]])
+  await u.select('.party-post-status', '')
+  await until('all posts visible again', async () => (await u.count(null, '.party-post-open')) === 4)
+  assert.deepEqual(queue(owned), prior, 'Opening a post changed the queue')
   observer.check(await observer.read())
   await launcherModes(u, observer)
   await tab(u, p.library)
@@ -958,7 +1001,74 @@ async function indexJourney(u, run, observer, owned, fixture) {
   await open(u, names.b)
   await image(u, names.b)
   await back(u)
+  await accountJourney(u, false)
+  // Creation during a search must bring the new group back into view. SQLite's
+  // built-in lower() alone would lose the capital É when comparing the name.
+  const beforeCreate = queue(owned)
+  await directory()
+  await u.field(search, '@northline')
+  await u.first('.party-entry-match')
+  await u.click(p.create, { scope: '.party-directory-heading' })
+  await u.field(`${dialog} input`, 'Élan')
+  await u.select(`${dialog} select`, 'collective')
+  await u.click(p.create, { scope: dialog })
+  await nameHeading(u, 'Élan')
+  await u.expectText('.party-heading', fill(p.accountCount_other, { count: 0 }))
+  await directory()
+  await until('the new group has focus in its own search', () => u.evaluate(selector =>
+    document.querySelector(selector)?.value === 'Élan' &&
+    document.activeElement.matches('.party-entry') &&
+    document.activeElement.querySelector('strong > bdi')?.textContent === 'Élan', search))
+  await u.field(search, '@northline')
+  await u.first('.party-entry-match')
+  await u.field(search, 'élan')
+  await until('the group matches across letter case', () => u.evaluate(selector =>
+    document.querySelector(selector)?.value === 'élan' &&
+    document.querySelector('.party-directory:not([inert]):not([aria-busy="true"]) .party-entry strong > bdi')
+      ?.textContent === 'Élan', search))
+  assert.deepEqual(queue(owned), beforeCreate, 'Searching and creating a group started work')
   await verifyOriginals(fixture)
+}
+
+// Only this account's inclusion changes. The other site has the very same handle.
+async function accountJourney(u, restarting) {
+  const c = l.partyAccountActions
+  const label = (site) => fill(a.accountLabel, { account: 'northline', site })
+  const row = { scope: dialog, selector: '.party-account-row', prefix: true }
+  await tab(u, p.accounts)
+  const paused = () => u.evaluate((site, marker) =>
+    Array.from(document.querySelectorAll('.party-account-row')).filter(button =>
+      button.textContent.includes(marker)).map(button => button.textContent.startsWith(site)),
+  label('X'), c.updatesStopped)
+  await until('accounts on both sites', async () =>
+    await u.count(dialog, row.selector, label('X'), true) === 1 &&
+    await u.count(dialog, row.selector, label('Instagram'), true) === 1)
+  assert.deepEqual(await paused(), restarting ? [true] : [])
+  await u.click(label('X'), row)
+  if (!restarting) {
+    await u.click(c.reused, { scope: dialog })
+    await u.expectText(dialog + ' h3', c.reused)
+    await u.screenshot('review-one-username')
+    await u.click(c.backToAccount, { scope: dialog })
+    await u.click(c.remove, { scope: dialog })
+    await u.expectText('.party-account-impact', c.removeDisk)
+    // A also comes from Instagram, and the video has a confirmed appearance. Only B leaves.
+    await u.expectText('.party-account-impact', fill(c.removeFiles, { name: 'Northline', lost: 1 }))
+    await u.expectText('.party-account-impact', fill(a.keptSources, { source: 1 }))
+    await u.expectText('.party-account-impact', fill(a.keptAppearances, { appearance: 1 }))
+    await u.screenshot('preview-removing-account')
+    await u.click(a.cancelPreview, { scope: dialog })
+  }
+  await u.click(restarting ? c.resume : c.stop, { scope: dialog })
+  await u.expectText('.party-account-updates', restarting ? c.updatesOn : c.updatesOff)
+  await u.click(a.backToLinked, { scope: dialog })
+  await until('return to the selected account', () => u.evaluate((label) =>
+    document.activeElement?.matches('.party-account-row') && document.activeElement.textContent.startsWith(label),
+  label('X')))
+  assert.deepEqual(await paused(), restarting ? [] : [true])
+  await u.screenshot(restarting ? 'updates-resumed' : 'one-account-stopped')
+  await dismiss(u)
+  await galleryNames(u, members)
 }
 
 async function restartJourney(u, observer, owned, fixture) {
@@ -967,6 +1077,7 @@ async function restartJourney(u, observer, owned, fixture) {
   await party(u, 'Northline')
   await headingCounts(u, 3)
   await refresh(u)
+  await accountJourney(u, true)
   await open(u, names.b)
   await image(u, names.b)
   await u.screenshot('reopened-second-member')

@@ -6,6 +6,7 @@ import * as Semaphore from "effect/Semaphore";
 import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
 import { permitsListing } from "./PartyCollection.model.js";
+import { updateLinkQuery } from "./PartyDirectory.js";
 import { Account, accountQuery, pageMeta, showTile } from "./PartyEvidence.js";
 import { fail, key, TextId } from "./PartyStore.js";
 import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
@@ -44,7 +45,20 @@ const relations = `SELECT f.id,r.site,r.url,${actorName} account,r.listing kind,
     FROM social_follow f JOIN social_actor u ON u.id=f.actor_id JOIN social_run r ON r.id=f.run_id
     JOIN account a ON a.id=r.account_id JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
     WHERE c.party_id=? AND r.listing=? AND (? IS NULL OR c.account_id=?)`;
-const restricted = [
+/**
+ * A provider refusal ends the outstanding requests on that site for the same update.
+ *
+ * **Example** (Recognize a sign-in requirement)
+ * ```ts
+ * import * as A from "effect/Array"
+ * import { restrictedListings } from "./PartyCollections.js"
+ * export const requiresAccess = A.contains(restrictedListings, "login_required")
+ * ```
+ *
+ * @category constants
+ * @since 0.0.0
+ */
+export const restrictedListings = [
   "challenge",
   "rate",
   "rate_limited",
@@ -94,10 +108,16 @@ export const makeCollections = ({
       return yield* fail("conflict");
     return row;
   });
-  const enqueue = (input: M.Request<"Collect">, tool = "gallery-dl", version = "bundled") =>
+  const enqueue = (
+    input: M.Request<"Collect">,
+    tool = "gallery-dl",
+    version = "bundled",
+    update?: { readonly id: string; readonly version: number }
+  ) =>
     db.write(
       Effect.gen(function* () {
         const account = yield* accountFor(input.partyId, input.accountId);
+        if (update !== undefined && account.version !== update.version) return yield* fail("changed");
         const listings = A.dedupe(input.listings);
         if (listings.length === 0 || A.some(listings, (listing) => !permitsListing({ site: account.site, listing })))
           return yield* fail("invalid");
@@ -117,6 +137,26 @@ export const makeCollections = ({
         const now = yield* Clock.currentTimeMillis;
         if ((yield* db.number(`SELECT count(*) n FROM social_run WHERE ${active}`)) + listings.length > 64)
           return yield* fail("queueFull");
+        if (update !== undefined) {
+          const saved = yield* db.first(
+            TextId,
+            `INSERT INTO party_update_reader(request_id,update_id,account_id,version,link)
+            SELECT ?,job.id,included.accountId,included.accountVersion,included.link FROM party_update job
+            JOIN json_each(job.body,'$.links') planned
+            JOIN (${updateLinkQuery}) included ON included.partyId=job.party_id
+              AND included.accountId=planned.value->>'$.accountId' AND included.link=planned.value->>'$.link'
+            WHERE included.accountId=? AND included.accountVersion=? AND job.id=? AND job.party_id=?
+              AND job.body->>'$.result.phase'='collecting'
+              AND (job.body->>'$.only' IS NULL OR job.body->>'$.only'=included.accountId)
+            RETURNING request_id id`,
+            input.requestId,
+            account.id,
+            account.version,
+            update.id,
+            input.partyId
+          );
+          if (saved === undefined) return yield* fail("changed");
+        }
         for (const listing of [
           ...A.filter(listings, (s) => s !== "comments"),
           ...A.filter(listings, (s) => s === "comments"),
@@ -154,6 +194,18 @@ export const makeCollections = ({
     const selected = yield* db.one(Account, `${accountQuery} WHERE a.id=?`, row.accountId);
     if (selected.owner === null || selected.site !== row.site || selected.handle !== row.handle)
       return yield* fail("changed");
+    const changed = yield* db.number(
+      `SELECT EXISTS(SELECT 1 FROM social_run r JOIN party_update_reader l ON l.request_id=r.request_id
+      JOIN party_update u ON u.id=l.update_id WHERE r.id=? AND (
+        l.account_id<>? OR l.version<>? OR u.party_id<>? OR u.body->>'$.result.phase'<>'collecting'
+        OR NOT EXISTS(SELECT 1 FROM (${updateLinkQuery}) included WHERE included.partyId=u.party_id
+          AND included.accountId=r.account_id AND included.link=l.link))) n`,
+      row.id,
+      selected.id,
+      selected.version,
+      selected.owner
+    );
+    if (changed === 1) return yield* fail("changed");
     const posts =
       row.listing !== "comments"
         ? []
@@ -211,12 +263,16 @@ export const makeCollections = ({
       at,
       id
     );
-    if (reason !== null && restricted.includes(reason))
+    if (reason !== null && restrictedListings.includes(reason))
       yield* db.exec(
         `UPDATE social_run SET status='unavailable',reason=?,finished=? WHERE status='queued'
-        AND site=(SELECT site FROM social_run WHERE id=?)`,
+        AND site=(SELECT site FROM social_run WHERE id=?)
+        AND (request_id=(SELECT request_id FROM social_run WHERE id=?)
+          OR NOT EXISTS(SELECT 1 FROM party_update_reader l JOIN social_run r ON r.request_id=l.request_id WHERE r.id=?))`,
         reason,
         at,
+        id,
+        id,
         id
       );
     return yield* db.advance();
@@ -225,7 +281,12 @@ export const makeCollections = ({
     const live = yield* db.first(
       running,
       `SELECT r.count FROM social_run r JOIN claim c ON c.account_id=r.account_id
-      WHERE r.id=? AND r.status='running' AND r.account_id=?`,
+      LEFT JOIN party_update_reader l ON l.request_id=r.request_id
+      LEFT JOIN party_update u ON u.id=l.update_id
+      WHERE r.id=? AND r.status='running' AND r.account_id=? AND (l.request_id IS NULL OR (
+        l.account_id=r.account_id AND u.party_id=c.party_id AND u.body->>'$.result.phase'='collecting'
+        AND EXISTS(SELECT 1 FROM (${updateLinkQuery}) included WHERE included.partyId=u.party_id
+          AND included.accountId=r.account_id AND included.link=l.link)))`,
       job.id,
       job.accountId
     );

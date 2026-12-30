@@ -5,6 +5,7 @@ import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import { healthSelection } from "./PartyHealth.js";
 import { encodePartyJson } from "./PartyStore.js";
+import { updateAccountCurrent } from "./PartyUpdateStore.js";
 import type { DownloadScope, PartyFailure } from "../../../shared/Parties.model.js";
 import type { Candidate } from "./PartyDownloadPort.js";
 import type { PartyServices } from "./PartyServices.js";
@@ -97,7 +98,8 @@ const queryRows = (app: PartyServices, selection: ReturnType<typeof healthSelect
  * @since 0.0.0
  */
 export const candidates = Effect.fnUntraced(function* (app: PartyServices, scope: DownloadScope) {
-  return yield* queryRows(app, healthSelection({ filters: scope }));
+  const doubt = yield* app.evidence.doubt;
+  return yield* queryRows(app, healthSelection({ filters: scope, doubt }));
 });
 
 /**
@@ -137,7 +139,8 @@ export const postCandidates = Effect.fnUntraced(function* (
   app: PartyServices,
   { partyId, accountId, mappedId, listing }: Post
 ) {
-  return yield* queryRows(app, healthSelection({ partyId, accountId, mappedId, listing }));
+  const doubt = yield* app.evidence.doubt;
+  return yield* queryRows(app, healthSelection({ partyId, accountId, mappedId, listing, doubt }));
 });
 
 const Id = S.Struct({ id: S.String });
@@ -246,11 +249,24 @@ export const checkCandidate = Effect.fnUntraced(function* (
     if (rows.length > 0 && (A.every(rows, ({ kind }) => kind === "excluded") || (yield* isRestored(app, row, here))))
       return { state: "present" };
   }
-  if (O.isSome(found))
+  if (O.isSome(found)) {
+    if (row.partyUpdateId !== undefined) {
+      const allowed = yield* updateAccountCurrent(
+        app.db,
+        { updateId: row.partyUpdateId, partyId: row.partyId, accountId: row.accountId },
+        true
+      );
+      if (!allowed) return { state: "review", reason: "account" };
+    }
     return {
       state: "current",
-      row: { ...found.value, ...(row.member === undefined ? {} : { member: row.member }) },
+      row: {
+        ...found.value,
+        ...(row.member === undefined ? {} : { member: row.member }),
+        ...(row.partyUpdateId === undefined ? {} : { partyUpdateId: row.partyUpdateId }),
+      },
     };
+  }
   if (rows.length === 0) {
     const known = yield* app.db.number("SELECT EXISTS(SELECT 1 FROM mapped_post WHERE id=?) n", row.mappedId);
     return { state: "review", reason: known === 1 ? "account" : "source" };

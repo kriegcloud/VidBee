@@ -29,7 +29,7 @@ import type { Store } from "./PartyStore.js";
  * import * as S from "effect/Schema"
  * export const available = S.is(Account)({
  *   id: "ig", site: "instagram", handle: "northline", url: "https://www.instagram.com/northline/",
- *   standing: "live", canonical: null, version: 1, owner: null
+ *   standing: "live", canonical: null, version: 1, owner: null, stopped: 0
  * })
  * ```
  *
@@ -45,6 +45,7 @@ export const Account = S.Struct({
   version: S.Int,
   canonical: S.NullOr(S.String),
   owner: S.NullOr(S.String),
+  stopped: S.Int,
 });
 /**
  * A decoded account. The observed handle survives later ownership changes.
@@ -99,8 +100,9 @@ export class AccountIdentity extends Context.Service<
  * @category queries
  * @since 0.0.0
  */
-export const accountQuery = `SELECT a.id,a.site,a.handle,a.url,a.standing,a.version,a.canonical,c.party_id owner
-  FROM account a LEFT JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)`;
+export const accountQuery = `SELECT a.id,a.site,a.handle,a.url,a.standing,a.version,a.canonical,c.party_id owner,coalesce(u.stopped,0) stopped
+  FROM account a LEFT JOIN claim c ON c.account_id=coalesce(a.canonical,a.id)
+  LEFT JOIN claim_updates u ON u.account_id=c.account_id`;
 const Location = S.Struct({
   id: S.String,
   itemId: S.String,
@@ -424,6 +426,7 @@ export const makeEvidenceWith = ({
       version: 1,
       canonical: null,
       owner: null,
+      stopped: 0,
     };
     yield* db.exec(
       "INSERT INTO account(id,site,handle,url,standing) VALUES(?,?,?,?,?)",
@@ -798,7 +801,27 @@ export const makeEvidenceWith = ({
     const forgotten = digest === undefined ? undefined : yield* forgottenAs(digest);
     if (forgotten !== undefined) {
       yield* db.exec("DELETE FROM pending_member WHERE path=? AND stamp=?", source.path, stamp);
-      yield* db.exec("INSERT OR IGNORE INTO forgotten_file(task_id,sha,files) VALUES(?,?,1)", source.taskId, forgotten);
+      // A later download is not another decision to forget the photo. Carry the count from that post,
+      // including distinct members that shared the same bytes. Without that evidence leave it unknown.
+      yield* db.exec(
+        `INSERT OR IGNORE INTO forgotten_file(task_id,sha,files,copies)
+        SELECT ?,?,1,max(f.copies) FROM forgotten_file f WHERE f.sha=? AND ?=1 AND f.task_id<>'' AND (
+          EXISTS(SELECT 1 FROM observation s WHERE s.task_id=f.task_id
+            AND s.observed_id=? AND s.listing=? AND s.post=?)
+          OR EXISTS(SELECT 1 FROM download_item d JOIN mapped_post m ON m.id=d.candidate->>'$.mappedId'
+            WHERE d.task=f.task_id AND m.observed_id=? AND m.listing=? AND m.post=?)
+        )`,
+        source.taskId,
+        forgotten,
+        forgotten,
+        source.uncertain || ambiguous ? 0 : 1,
+        account.id,
+        source.listing,
+        source.post,
+        account.id,
+        source.listing,
+        source.post
+      );
       return;
     }
     if (digest === undefined && (yield* hasIgnores) === 1) {
@@ -1144,13 +1167,23 @@ export const makeEvidenceWith = ({
     );
   /** Remove an item that the entry `sha` of the ignore list covers. Its downloads keep only the number of its files. */
   const forgetContent = Effect.fnUntraced(function* (id: string, sha: string) {
+    // Each download needs its path count for coverage. The post needs a separate count across downloads.
+    // A repeated download may name the same member, or two different members may share one local file.
     yield* db.exec(
-      `INSERT INTO forgotten_file(task_id,sha,files)
-      SELECT s.task_id,?,count(DISTINCT o.path) FROM observation s JOIN occurrence o ON o.id=s.occurrence_id
-      WHERE o.item_id=? AND o.current=1 AND s.task_id<>'' GROUP BY s.task_id
-      ON CONFLICT(task_id,sha) DO UPDATE SET files=max(files,excluded.files)`,
-      sha,
-      id
+      `WITH held AS (
+        SELECT s.task_id,s.observed_id,s.listing,s.post,o.path,
+          CASE WHEN s.member<>'' THEN 'm:'||s.member ELSE 'o:'||o.id END slot
+        FROM observation s JOIN occurrence o ON o.id=s.occurrence_id
+        WHERE o.item_id=? AND o.current=1 AND s.task_id<>''
+      ), totals AS (
+        SELECT observed_id,listing,post,count(DISTINCT slot) copies FROM held GROUP BY observed_id,listing,post
+      )
+      INSERT INTO forgotten_file(task_id,sha,files,copies)
+      SELECT task_id,?,count(DISTINCT path),max(t.copies) FROM held JOIN totals t USING(observed_id,listing,post)
+      GROUP BY task_id ON CONFLICT(task_id,sha) DO UPDATE SET
+        files=max(files,excluded.files),copies=max(coalesce(copies,0),excluded.copies)`,
+      id,
+      sha
     );
     // A different live task may already have saved new bytes at this path.
     yield* db.exec(
@@ -1475,35 +1508,60 @@ export const makeEvidenceWith = ({
           row.reference
         );
   });
+  // Whether the last scan of this session read everything, so that only the recorded account gaps are open. The library
+  // keeps one flag for all causes, so a restart forgets this and a partial library stays in doubt until its next scan.
+  let onlyGaps = false;
   /** Saved records that the last complete scan could not read and that name no account. */
   const unattributed = db.number("SELECT unattributed n FROM library WHERE singleton=1");
   // Only a complete scan passes what it found. Without it the earlier gaps and the time of the last scan stay.
   const refresh = (time: number, incomplete: boolean, found?: FoundGaps) =>
-    db.write(
-      Effect.gen(function* () {
-        const old = yield* db.metadata;
-        const recorded = yield* unattributed;
-        const before = yield* changed;
-        if (found !== undefined) yield* settleGaps(found);
-        const moved = (yield* changed) !== before;
-        const nameless = found?.unattributed ?? recorded;
-        const partial =
-          incomplete || nameless > 0 || (yield* db.number("SELECT EXISTS(SELECT 1 FROM account_gap) n")) === 1;
-        yield* db.exec(
-          "UPDATE library SET last_refresh=?,partial=?,unattributed=?",
-          found === undefined ? old.last_refresh : time,
-          partial ? 1 : 0,
-          nameless
-        );
-        if (
-          moved ||
-          old.partial !== (partial ? 1 : 0) ||
-          recorded !== nameless ||
-          (old.last_refresh === null && found !== undefined)
+    db
+      .write(
+        Effect.gen(function* () {
+          const old = yield* db.metadata;
+          const recorded = yield* unattributed;
+          const before = yield* changed;
+          if (found !== undefined) yield* settleGaps(found);
+          const moved = (yield* changed) !== before;
+          const nameless = found?.unattributed ?? recorded;
+          const partial =
+            incomplete || nameless > 0 || (yield* db.number("SELECT EXISTS(SELECT 1 FROM account_gap) n")) === 1;
+          const narrowed = found !== undefined && !incomplete && nameless === 0;
+          const settled = narrowed !== onlyGaps;
+          yield* db.exec(
+            "UPDATE library SET last_refresh=?,partial=?,unattributed=?",
+            found === undefined ? old.last_refresh : time,
+            partial ? 1 : 0,
+            nameless
+          );
+          if (
+            moved ||
+            (partial && settled) ||
+            old.partial !== (partial ? 1 : 0) ||
+            recorded !== nameless ||
+            (old.last_refresh === null && found !== undefined)
+          )
+            yield* db.advance();
+          onlyGaps = narrowed;
+        })
+      )
+      .pipe(
+        Effect.onError(() =>
+          Effect.sync(() => {
+            onlyGaps = false;
+          })
         )
-          yield* db.advance();
-      })
-    );
+      );
+  /**
+   * Where a count of zero can still be wrong: nowhere, on the accounts with a gap, or everywhere. A record without an
+   * account and an interrupted scan can concern any post.
+   */
+  const doubt = Effect.gen(function* () {
+    const { last_refresh, partial } = yield* db.metadata;
+    if (last_refresh === null) return "all" as const;
+    if (partial === 0) return "none" as const;
+    return onlyGaps && (yield* unattributed) === 0 ? ("accounts" as const) : ("all" as const);
+  });
   return {
     ...AccountIdentity.of({ accounts, ensure }),
     known,
@@ -1521,6 +1579,7 @@ export const makeEvidenceWith = ({
     newOccurrence,
     holding,
     listed,
+    forgottenAs,
     ignored,
     current,
     renumber,
@@ -1542,6 +1601,7 @@ export const makeEvidenceWith = ({
     copies,
     accounted,
     unattributed,
+    doubt,
     refresh,
     hasIgnores,
     forgetContent,

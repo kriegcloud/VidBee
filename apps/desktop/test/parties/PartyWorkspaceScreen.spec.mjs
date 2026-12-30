@@ -15,6 +15,7 @@ import {
   mapPartyAccount
 } from '../../src/renderer/src/lib/map-queue-client.js'
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
+import { PartyAccounts } from '../../src/renderer/src/pages/parties/PartyAccounts.js'
 import { PartyConnections } from '../../src/renderer/src/pages/parties/PartyConnections.js'
 import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
@@ -79,11 +80,16 @@ vi.mock('../../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js
   TranscriptVideoJsPlayer: ({ onPlaybackFailed, src }) =>
     createElement('video', { controls: true, onError: () => onPlaybackFailed(true), src })
 }))
-vi.mock('../../src/renderer/src/store/downloads.js', async () => ({
-  downloadRecordsAtom: null,
-  downloadsArrayAtom: (await import('jotai')).atom([])
+vi.mock('../../src/renderer/src/store/downloads.js', async () => {
+  const { atom } = await import('jotai')
+  return {
+    downloadRecordsAtom: atom(new Map([['clip', { id: 'clip', filePath: '/fixture/clip.mp4' }]])),
+    downloadsArrayAtom: atom([])
+  }
+})
+vi.mock('../../src/renderer/src/store/transcripts.js', async () => ({
+  transcriptMapAtom: (await import('jotai')).atom({ clip: { record: {} } })
 }))
-vi.mock('../../src/renderer/src/store/transcripts.js', () => ({ transcriptMapAtom: null }))
 
 const p = en.parties
 const guest = {
@@ -162,6 +168,7 @@ const workspace = (id, check) =>
       const url = 'https://www.instagram.com/publisher/'
       const client = {
         'Parties.Status': async () => ({ revision: 1, pending: 0 }),
+        'Parties.UpdateParty': vi.fn(async () => null),
         'Parties.Get': async () => owner,
         'Parties.Find': async () => page([guest]),
         'Parties.Profiles': async () =>
@@ -330,6 +337,16 @@ const openLinked = async () => {
   await wait(() => expect(find('.party-account-list li')).toBeTruthy())
   return find('[role="dialog"]')
 }
+const accountRow = (account = 'publisher') =>
+  [...document.querySelectorAll('.party-account-row')].find((node) =>
+    node.textContent.replaceAll(/[\u2068\u2069]/g, '').startsWith(`${account} on `)
+  )
+/** Opens one linked account of the open dialog. Everything that changes it is in there. */
+const openAccount = async (account) => {
+  await wait(() => expect(accountRow(account)?.disabled).toBe(false))
+  accountRow(account).click()
+  await wait(() => expect(button(en.partyAccountActions.remove)?.disabled).toBe(false))
+}
 /** No part of the shared run may show: not its owner, its failures or the controls that change it. */
 const expectNoSharedRun = (region) => {
   const copy = en.profileMapBatch
@@ -456,9 +473,9 @@ it.live('shows an affected account that the linked list has not loaded yet', () 
     const rows = () => [...dialog.querySelectorAll('.party-account-list > li')]
     await wait(() => expect(rows()).toHaveLength(2))
     expect(rows()[1].textContent).toContain('past_first_page')
-    expect(button(en.partyAccounts.unlink, rows()[1])).toBeUndefined()
+    expect(accountRow('past_first_page')).toBeUndefined()
     button(en.partyAccounts.moreProfiles).click()
-    await wait(() => expect(button(en.partyAccounts.unlink, rows()[1])).toBeTruthy())
+    await wait(() => expect(accountRow('past_first_page')).toBeTruthy())
     expect(rows()).toHaveLength(2)
     expect(dialog.querySelectorAll('.party-gap')).toHaveLength(1)
   })
@@ -1423,12 +1440,20 @@ it.live('puts the way back first and the unlink last, marked as a removal', () =
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
-    await wait(() => expect(button(a.unlink)?.disabled).toBe(false))
-    button(a.unlink).click()
-    await wait(() => expect(button(a.applyUnlink)).toBeTruthy())
-    const actions = [...button(a.applyUnlink).parentElement.children]
-    expect(actions.map((node) => node.textContent)).toEqual([a.cancelPreview, a.applyUnlink])
+    await openAccount()
+    const copy = en.partyAccountActions
+    button(copy.remove).click()
+    await wait(() => expect(button(copy.removeConfirm)).toBeTruthy())
+    const actions = [...button(copy.removeConfirm).parentElement.children]
+    expect(actions.map((node) => node.textContent)).toEqual([a.cancelPreview, copy.removeConfirm])
     expect(actions[1].className).toContain('bg-destructive')
+    const impact = find('.party-account-impact').textContent
+    expect(impact).toContain('Files leaving Northline · 3')
+    expect(impact).toContain(copy.removeDisk)
+    // Back returns to the account and saves nothing.
+    actions[0].click()
+    await wait(() => expect(button(copy.remove)).toBeTruthy())
+    expect(client['Parties.ApplyAccounts']).toBeUndefined()
   })
 )
 
@@ -1439,8 +1464,8 @@ it.live('shows the empty saved list when only historical profiles match', () =>
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
-    await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
-    button(en.partyAccounts.addLinks).click()
+    await wait(() => expect(button(en.partyAccountActions.linkAccount)).toBeTruthy())
+    button(en.partyAccountActions.linkAccount).click()
     await wait(() =>
       expect(find('[role="dialog"]').textContent).toContain(en.partyAccounts.noSaved)
     )
@@ -1466,8 +1491,8 @@ it.live('selects a saved profile from anywhere in its row', () =>
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
-    await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
-    button(en.partyAccounts.addLinks).click()
+    await wait(() => expect(button(en.partyAccountActions.linkAccount)).toBeTruthy())
+    button(en.partyAccountActions.linkAccount).click()
     const dialog = find('[role="dialog"]')
     const rows = () => dialog.querySelectorAll('.party-account-list > li')
     await wait(() => expect(rows()).toHaveLength(2))
@@ -2316,7 +2341,11 @@ it.live('labels a former account without mapping or folder controls', () =>
       expect(find('[role="dialog"]')?.textContent).toContain(en.partyAccounts.former)
     )
     expect(button(en.profileMapBatch.mapLinked).disabled).toBe(true)
+    await openAccount()
     expect(button(en.partyAccounts.restore)).toBeTruthy()
+    for (const label of ['stop', 'renamed', 'reused']) {
+      expect(button(en.partyAccountActions[label])).toBeUndefined()
+    }
     expect(button(en.partyAccounts.openProfile)).toBeUndefined()
     expect(find('[role="dialog"] .party-folder')).toBeNull()
   })
@@ -2334,6 +2363,7 @@ it.live('gives a linked account its own folder inside the account list', () =>
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
+    await openAccount()
     await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
     const control = find('[role="dialog"] .party-folder')
     expect(folderSummary(control.parentElement).textContent).toContain(copy.party)
@@ -2362,6 +2392,7 @@ it.live('shows folders that someone else changed while the library stays as it i
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
+    await openAccount()
     await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
     const reads = client['Parties.Library'].mock.calls.length
     const account = find('[role="dialog"] .party-folder summary')
@@ -2391,6 +2422,7 @@ it.live('says that another party holds an account whose folder cannot change', (
     render()
     await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
     find('.party-accounts-trigger').click()
+    await openAccount()
     await wait(() => expect(folderSummary(find('[role="dialog"]'))).toBeTruthy())
     const control = find('[role="dialog"] .party-folder')
     button(en.partyFolders.choose, control).click()
@@ -2436,8 +2468,8 @@ it.live('keeps the loaded party and typed addresses after a reload that fails fo
     render()
     await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
     find('.party-accounts-trigger').click()
-    await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
-    button(en.partyAccounts.addLinks).click()
+    await wait(() => expect(button(en.partyAccountActions.linkAccount)).toBeTruthy())
+    button(en.partyAccountActions.linkAccount).click()
     await wait(() => expect(find('[role="dialog"] textarea')).toBeTruthy())
     const field = find('[role="dialog"] textarea')
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(
@@ -2775,8 +2807,8 @@ const typeAddresses = (text) => {
 const previewAddresses = async (text) => {
   await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
   find('.party-accounts-trigger').click()
-  await wait(() => expect(button(en.partyAccounts.addLinks)).toBeTruthy())
-  button(en.partyAccounts.addLinks).click()
+  await wait(() => expect(button(en.partyAccountActions.linkAccount)).toBeTruthy())
+  button(en.partyAccountActions.linkAccount).click()
   await wait(() => expect(find('[role="dialog"] textarea')).toBeTruthy())
   typeAddresses(text)
   await wait(() => expect(button(en.partyAccounts.previewLink)?.disabled).toBe(false))
@@ -2814,7 +2846,7 @@ it.live('says that pasted accounts are already linked and offers the way back', 
     expect(review().textContent).not.toContain(a.previewNothing)
     expect(button(a.saveLinks, review())).toBeUndefined()
     button(a.backToLinked).click()
-    await wait(() => expect(button(a.openProfile)).toBeTruthy())
+    await wait(() => expect(accountRow()).toBeTruthy())
   })
 )
 
@@ -2920,7 +2952,7 @@ it.live('saves websites without asking the library for an account preview', () =
       existing: [{ id: 'w2' }],
       refused: []
     })
-    button(a.addLinks, find('[role="dialog"]')).click()
+    button(en.partyAccountActions.linkAccount, find('[role="dialog"]')).click()
     await wait(() => expect(find('[role="dialog"] textarea')).toBeTruthy())
     typeAddresses('https://later.example.org/')
     await wait(() => expect(button(a.previewLink)?.disabled).toBe(false))
@@ -2998,6 +3030,75 @@ it.live('says that the accounts are saved when only the websites fail', () =>
     )
     expect(dialog.querySelector('[role="status"]').textContent).toBe(a.accountChanged)
     expect(dialog.querySelector('textarea').value).toBe('new.example.org')
+  })
+)
+
+it.live('keeps website actions out of the way until the first account rows settle', () =>
+  workspace('late-accounts', async ({ client, render }) => {
+    const partyId = 'late-accounts'
+    const pending = Promise.withResolvers()
+    const profiles = client['Parties.Profiles']
+    client['Parties.Profiles'] = (query) => (query.limit === 25 ? pending.promise : profiles(query))
+    client['Parties.Websites'].mockResolvedValue(
+      page([{ id: 'w', partyId, url: 'https://portfolio.example.org/', label: null }])
+    )
+    render()
+    await wait(() => expect(find('.party-accounts-trigger')).toBeTruthy())
+    find('.party-accounts-trigger').click()
+    await wait(() =>
+      expect(client['Parties.Websites']).toHaveBeenCalledWith({ partyId, limit: 100 })
+    )
+    const dialog = find('[role="dialog"]')
+    expect(dialog.textContent).toContain(en.partyAccounts.loading)
+    expect(button(en.partyAccounts.websiteRename, dialog)).toBeUndefined()
+    expect(button(en.partyAccounts.websiteRemove, dialog)).toBeUndefined()
+    pending.resolve(await profiles({ partyId }))
+    await wait(() => expect(button(en.partyAccounts.websiteRename, dialog)).toBeTruthy())
+    expect(accountRow()).toBeTruthy()
+    button(en.partyAccounts.websiteRename, dialog).click()
+    await wait(() =>
+      expect(dialog.querySelector('form input')?.placeholder).toBe('portfolio.example.org')
+    )
+  })
+)
+
+it.live('keeps an open website editor still and focused while the account list refreshes', () =>
+  workspace('refresh-accounts', async ({ client, render }) => {
+    const partyId = 'refresh-accounts'
+    const pending = Promise.withResolvers()
+    const profiles = await client['Parties.Profiles']({ partyId })
+    client['Parties.Websites'].mockResolvedValue(
+      page([{ id: 'w', partyId, url: 'https://portfolio.example.org/', label: null }], 2)
+    )
+    const show = (revision) =>
+      render(
+        createElement(PartyAccounts, {
+          partyId,
+          open: true,
+          revision,
+          onChanged: vi.fn(),
+          onOpenChange: vi.fn(),
+          onFolderChanged: vi.fn()
+        })
+      )
+    show(1)
+    await wait(() => expect(button(en.partyAccounts.websiteRename)).toBeTruthy())
+    button(en.partyAccounts.websiteRename).click()
+    const dialog = find('[role="dialog"]')
+    await wait(() => expect(dialog.querySelector('form input')).toBeTruthy())
+    const field = dialog.querySelector('form input')
+    field.focus()
+    input(field, 'Draft stays')
+    const list = accountRow().closest('ul')
+    client['Parties.Profiles'] = () => pending.promise
+    show(2)
+    await wait(() => expect(list.getAttribute('aria-busy')).toBe('true'))
+    expect(dialog.textContent).not.toContain(en.partyAccounts.loading)
+    expect(document.activeElement).toBe(field)
+    pending.resolve({ ...profiles, revision: 2 })
+    await wait(() => expect(list.getAttribute('aria-busy')).toBe('false'))
+    expect(field.value).toBe('Draft stays')
+    expect(document.activeElement).toBe(field)
   })
 )
 
@@ -3184,7 +3285,7 @@ it.live('plans the download of a post that was never saved', () =>
     await wait(() => expect(button(p.mapped)).toBeTruthy())
     button(p.mapped).click()
     await wait(() => expect(button(p.planDownload)).toBeTruthy())
-    expect(document.querySelectorAll('.party-post button')).toHaveLength(1)
+    expect(document.querySelectorAll('.party-post button:not(.party-post-open)')).toHaveLength(1)
     button(p.planDownload).click()
     await wait(() => expect(find('[data-testid="downloads-preview"]')?.disabled).toBe(false))
     find('[data-testid="downloads-preview"]').click()
@@ -3263,7 +3364,9 @@ it.live('takes a shared download from the party to its directory batch exactly o
     await wait(() => expect(fixture.navigate).toHaveBeenCalled())
     const navigation = fixture.navigate.mock.lastCall[0]
     expect(navigation.to).toBe('/parties')
-    fixture.history = navigation.state({})
+    // The dialog takes the focus there, so the row this party was opened from must not.
+    fixture.history = navigation.state({ partyDirectory: 'entry' })
+    expect(fixture.history.partyDirectory).toBeUndefined()
     expect(fixture.history.downloadBatch).toBe(shared.id)
     fixture.partyId = undefined
     render()
@@ -3533,6 +3636,35 @@ it.live('steps from Close with arrows and keeps focus at both ends', () =>
   })
 )
 
+const playerPopup = () => {
+  const popup = document.createElement('div')
+  popup.hidden = true
+  popup.setAttribute('inert', '')
+  const menu = document.createElement('div')
+  menu.setAttribute('role', 'menu')
+  popup.append(menu)
+  return popup
+}
+
+it.live('keeps viewer arrows working beside a hidden player menu and yields to an open menu', () =>
+  workspace('viewer-menu', async ({ render }) => {
+    render()
+    await wait(() => expect(find('.party-tile')).toBeTruthy())
+    find('.party-tile').click()
+    await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+    const close = document.activeElement
+    const popup = playerPopup()
+    const open = playerPopup()
+    open.hidden = false
+    open.removeAttribute('inert')
+    find('.party-selected').append(popup, open)
+    expect(pressKey(close, 'ArrowRight').defaultPrevented).toBe(false)
+    open.remove()
+    expect(pressKey(close, 'ArrowRight').defaultPrevented).toBe(true)
+    await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('trail.jpg'))
+  })
+)
+
 it.live('leaves arrows to other controls, overlays and modified shortcuts', () =>
   workspace('viewer-controls', async ({ render }) => {
     render()
@@ -3649,11 +3781,21 @@ it.live('reads saved comments for the open picture only and returns to the same 
     await visit(1, canyon)
     await visit(2, items[2])
     expect(client['Parties.Collect']).not.toHaveBeenCalled()
+    expect(
+      client['Parties.UpdateParty'].mock.calls.every(([input]) => input.action === 'status')
+    ).toBe(true)
   })
 )
 
-const returnAfterNewFile = (moveFocus) =>
-  workspace(`viewer-page-change-${moveFocus}`, async ({ client, render }) => {
+const signal = (name, target = document.body) =>
+  target.dispatchEvent(
+    name === 'wheel'
+      ? new WheelEvent(name, { bubbles: true, deltaY: 120 })
+      : new PointerEvent(name, { bubbles: true })
+  )
+
+const returnAfterNewFile = (goOn) =>
+  workspace(`viewer-page-change-${goOn}`, async ({ client, render }) => {
     let revision = 1
     const next = Promise.withResolvers()
     const newest = { ...photos[0], id: 'newest', path: '/fixture/newest.jpg' }
@@ -3677,32 +3819,393 @@ const returnAfterNewFile = (moveFocus) =>
     revision = 2
     await wait(() => expect(find('.party-tile[data-item="newest"]')).toBeTruthy())
     expect(tile()).toBeNull()
-    if (moveFocus) {
+    if (goOn) {
       button(p.closeViewer).click()
     } else {
       pressEscape(document.activeElement)
     }
     const requests = () => client['Parties.Library'].mock.calls.filter(([query]) => query.cursor)
     await wait(() => expect(requests()).toHaveLength(1))
-    expect(document.activeElement).toBe(find('.party-gallery-heading h2'))
+    const heading = find('.party-gallery-heading h2')
+    expect(document.activeElement).toBe(heading)
     const other = find('.party-tile[data-item="newest"]')
-    if (moveFocus) {
+    if (goOn === 'focus') {
       other.focus()
+    } else if (goOn === 'wheel') {
+      signal('wheel')
     }
     next.resolve({ ...page([photos[2]], revision), total: 4 })
     await wait(() => expect(tile()).toBeTruthy())
-    expect(document.activeElement).toBe(moveFocus ? other : tile())
+    expect(document.activeElement).toBe({ focus: other, wheel: heading }[goOn] ?? tile())
     expect(requests()).toHaveLength(1)
   })
 
 it.live(
   'finds the original tile when a new file pushes it onto the next page while viewing it',
-  () => returnAfterNewFile(false)
+  () => returnAfterNewFile()
 )
 
 it.live('respects a newer focus choice while returning to a tile on the next page', () =>
-  returnAfterNewFile(true)
+  returnAfterNewFile('focus')
 )
+
+it.live('stays where someone scrolled to while returning to a tile on the next page', () =>
+  returnAfterNewFile('wheel')
+)
+
+/** Long enough for a late focus: the page itself waits up to two frames before it moves one. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 80))
+const tileOf = (id) => find(`.party-tile[data-item="${id}"]`)
+const librarySearch = () => find('.party-library-search input')
+const scrollPane = () => find('.party-page').parentElement
+
+/**
+ * Sixty pictures on two pages. Each is 100 pixels high in a pane of 300 pixels, so the scroll
+ * position shows where a return went.
+ */
+const longLibrary = (id, check) =>
+  workspace(id, async (context) => {
+    const { client, render } = context
+    const rows = Array.from({ length: 60 }, (_, index) => ({
+      ...photos[0],
+      id: `tile-${index + 1}`,
+      path: `/fixture/tile-${index + 1}.jpg`
+    }))
+    const live = { revision: 1 }
+    const read = async ({ search = '', cursor }) => {
+      const found = rows.filter(({ path }) => path.includes(search))
+      return {
+        ...page(cursor ? found.slice(48) : found.slice(0, 48), live.revision),
+        total: found.length,
+        next: !cursor && found.length > 48 ? 'rest' : null
+      }
+    }
+    client['Parties.Status'] = async () => ({ revision: live.revision, pending: 0 })
+    const profiles = client['Parties.Profiles']
+    client['Parties.Profiles'] = async (query) => ({
+      ...(await profiles(query)),
+      revision: live.revision
+    })
+    client['Parties.Mapped'].mockImplementation(async () => page([], live.revision))
+    client['Parties.OpenMedia'] = async ({ itemId }) =>
+      [...rows, ...photos].find((row) => row.id === itemId)
+    const library = client['Parties.Library'].mockImplementation(read)
+    const original = Element.prototype.getBoundingClientRect
+    const boxes = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function () {
+        if (this === find('.party-page')?.parentElement) {
+          return new DOMRect(0, 0, 900, 300)
+        }
+        const index = this.matches('.party-tile')
+          ? [...document.querySelectorAll('.party-tile')].indexOf(this)
+          : -1
+        return index < 0
+          ? original.call(this)
+          : new DOMRect(0, index * 100 - scrollPane().scrollTop, 100, 100)
+      })
+    try {
+      render()
+      await wait(() => expect(button(p.loadMore)?.disabled).toBe(false))
+      button(p.loadMore).click()
+      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(60))
+      await check({ ...context, library, live, read, rows })
+    } finally {
+      boxes.mockRestore()
+    }
+  })
+
+/** Leaves the library at picture 51 and comes back while its second page is still being read. */
+const holdLibrary = async ({ library, read }) => {
+  scrollPane().scrollTop = 5000
+  // Appearances is another list, so the library starts again with its first page.
+  button(p.appearances).click()
+  await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
+  scrollPane().scrollTop = 0
+  const held = Promise.withResolvers()
+  library.mockClear()
+  library.mockImplementation(async (query) => {
+    if (query.cursor) {
+      await held.promise
+    }
+    return read(query)
+  })
+  button(p.library).focus()
+  button(p.library).click()
+  await wait(() => expect(library.mock.calls.filter(([{ cursor }]) => cursor)).toHaveLength(1))
+  expect(document.querySelectorAll('.party-tile')).toHaveLength(48)
+  return held
+}
+
+it.live('returns from another tab to a picture on the second page', () =>
+  longLibrary('tab-return', async (context) => {
+    const held = await holdLibrary(context)
+    expect(document.activeElement).toBe(button(p.library))
+    held.resolve()
+    await wait(() => expect(document.activeElement).toBe(tileOf('tile-51')))
+    expect(scrollPane().scrollTop).toBe(5000)
+  })
+)
+
+for (const [name, act, focused] of [
+  ['someone moves to the search field', () => librarySearch().focus(), librarySearch],
+  ['someone points somewhere', () => signal('pointerdown'), () => button(p.library)],
+  ['someone scrolls', () => signal('wheel'), () => button(p.library)]
+]) {
+  it.live(`leaves focus and scroll alone when ${name} before the library is back`, () =>
+    longLibrary(`library-${name.replaceAll(' ', '-')}`, async (context) => {
+      const held = await holdLibrary(context)
+      act()
+      scrollPane().scrollTop = 700
+      held.resolve()
+      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(60))
+      await settle()
+      expect(document.activeElement).toBe(focused())
+      expect(scrollPane().scrollTop).toBe(700)
+      // The place that someone chose instead is the one to return to from now on.
+      context.library.mockImplementation(context.read)
+      button(p.mapped).click()
+      await wait(() => expect(find('.party-tile')).toBeNull())
+      scrollPane().scrollTop = 0
+      button(p.library).click()
+      await wait(() => expect(document.activeElement).toBe(tileOf('tile-8')))
+      expect(scrollPane().scrollTop).toBe(700)
+    })
+  )
+}
+
+it.live('keeps the picture that someone opens while more pages of an earlier place load', () =>
+  longLibrary('library-newer-tile', async (context) => {
+    const held = await holdLibrary(context)
+    scrollPane().scrollTop = 200
+    const newer = tileOf('tile-4')
+    newer.click()
+    await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+    held.resolve()
+    await settle()
+    expect(document.activeElement).toBe(button(p.closeViewer))
+    expect(find('.party-inspector h2').textContent).toBe('tile-4.jpg')
+    expect(scrollPane().scrollTop).toBe(200)
+    button(p.closeViewer).click()
+    await wait(() => expect(document.activeElement).toBe(newer))
+    expect(scrollPane().scrollTop).toBe(200)
+  })
+)
+
+it.live('keeps typing in the search while more pages of an earlier place load', () =>
+  longLibrary('library-newer-search', async (context) => {
+    const held = await holdLibrary(context)
+    librarySearch().focus()
+    // The picture to return to is part of this search as well.
+    input(librarySearch(), 'tile-5')
+    held.resolve()
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(11))
+    await settle()
+    expect(tileOf('tile-51')).toBeTruthy()
+    expect(document.activeElement).toBe(librarySearch())
+    expect(scrollPane().scrollTop).toBe(0)
+  })
+)
+
+for (const next of ['search', 'retry']) {
+  it.live(
+    next === 'search'
+      ? 'searches after a failed return without going to the old picture'
+      : 'goes back to the picture after a failed page was read again',
+    () =>
+      longLibrary(`library-error-${next}`, async (context) => {
+        const held = await holdLibrary(context)
+        held.reject({ code: 'unavailable' })
+        await wait(() => expect(find('.party-view-content > [role="alert"]')).toBeTruthy())
+        context.library.mockImplementation(context.read)
+        if (next === 'search') {
+          librarySearch().focus()
+          input(librarySearch(), 'tile-5')
+          await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(11))
+          await settle()
+          expect(tileOf('tile-51')).toBeTruthy()
+          expect(document.activeElement).toBe(librarySearch())
+          return
+        }
+        const retry = button(p.retry)
+        retry.focus()
+        signal('pointerdown', retry)
+        retry.click()
+        await wait(() => expect(document.activeElement).toBe(tileOf('tile-51')))
+        expect(scrollPane().scrollTop).toBe(5000)
+      })
+  )
+}
+
+for (const goOn of [false, true]) {
+  it.live(
+    goOn
+      ? 'does not leave the search for the picture behind Back to saved files'
+      : 'waits on the heading and returns to the picture behind Back to saved files',
+    () =>
+      longLibrary(`trail-${goOn}`, async ({ client, library, live, read }) => {
+        const owner = { ...(await client['Parties.Get']()), partialPosts: 1 }
+        client['Parties.Get'] = async () => owner
+        live.revision = 2
+        await wait(() => expect(find('.party-partial-posts')).toBeTruthy())
+        scrollPane().scrollTop = 5000
+        find('.party-partial-posts').click()
+        const back = () => button(en.partyPostDetail.backToFiles)
+        await wait(() => expect(document.activeElement).toBe(back()))
+        // Something changed in the meantime, so the library must be read again.
+        const posts = client['Parties.Mapped'].mock.calls.length
+        live.revision = 3
+        await wait(() => expect(client['Parties.Mapped'].mock.calls.length).toBeGreaterThan(posts))
+        const held = Promise.withResolvers()
+        library.mockClear()
+        library.mockImplementation(async (query) => {
+          await held.promise
+          return read(query)
+        })
+        scrollPane().scrollTop = 0
+        back().click()
+        await wait(() => expect(library).toHaveBeenCalled())
+        await settle()
+        // The button is gone. The page must not pick a control of its own during the read.
+        expect(back()).toBeUndefined()
+        expect(document.activeElement).toBe(find('.party-gallery-heading h2'))
+        if (goOn) {
+          librarySearch().focus()
+        }
+        held.resolve()
+        await settle()
+        await wait(() =>
+          expect(document.activeElement).toBe(goOn ? librarySearch() : tileOf('tile-51'))
+        )
+        expect(scrollPane().scrollTop).toBe(goOn ? 0 : 5000)
+      })
+  )
+}
+
+for (const action of ['hide', 'move']) {
+  it.live(`forgets the place of a picture when a successful ${action} closes it`, () =>
+    longLibrary(`place-${action}`, async ({ client, live, rows }) => {
+      client['Parties.Details'] = async () => page([], live.revision)
+      client['Parties.SetExcluded'] = vi.fn(async ({ itemId }) => {
+        rows.splice(
+          rows.findIndex((row) => row.id === itemId),
+          1
+        )
+        live.revision += 1
+        return { revision: live.revision }
+      })
+      client['Parties.MoveMedia'].mockResolvedValue({ cancelled: false, moved: 1 })
+      if (action === 'move') {
+        find('.party-file-select').click()
+        await wait(() => expect(find('.party-move-bar')).toBeTruthy())
+      }
+      scrollPane().scrollTop = 4000
+      tileOf('tile-42').click()
+      await wait(() => expect(button(p.exclude)?.disabled).toBe(false))
+      if (action === 'move') {
+        find('.party-move-bar button:last-child').click()
+      } else {
+        button(p.exclude).click()
+      }
+      await wait(() => expect(find('.party-viewer')).toBeNull())
+      await wait(() =>
+        expect(document.activeElement).toBe(
+          find(action === 'move' ? '.party-move-feedback' : '.party-removal-feedback')
+        )
+      )
+      // Look at another part of the library, then visit Posts.
+      scrollPane().scrollTop = 200
+      button(p.mapped).click()
+      await wait(() => expect(find('.party-tile')).toBeNull())
+      scrollPane().scrollTop = 0
+      button(p.library).click()
+      await wait(() => expect(document.activeElement).toBe(tileOf('tile-3')))
+      expect(scrollPane().scrollTop).toBe(200)
+    })
+  )
+}
+
+for (const goOn of ['nothing', 'parked', 'dialog', 'search', 'wheel']) {
+  it.live(
+    {
+      nothing: 'opens the video again after its transcript',
+      parked: 'restores a video while the transcript player still has a hidden menu',
+      dialog: 'leaves a dialog above the hidden transcript menu in charge of the return',
+      search: 'keeps a search that was edited before the video of a transcript is back',
+      wheel: 'leaves the video closed when someone scrolls before the library is back'
+    }[goOn],
+    () =>
+      workspace(`transcript-${goOn}`, async ({ client, render }) => {
+        const video = { id: 'clip', kind: 'video', path: '/fixture/clip.mp4', taskId: 'clip' }
+        const files = [{ ...photos[0], ...video }, ...photos]
+        const read = async ({ search = '' }) =>
+          page(files.filter(({ path }) => path.includes(search)))
+        const library = client['Parties.Library'].mockImplementation(read)
+        client['Parties.OpenMedia'] = async ({ itemId }) => files.find((row) => row.id === itemId)
+        render()
+        await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(4))
+        input(librarySearch(), 'clip')
+        await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(1))
+        tileOf('clip').click()
+        await wait(() => expect(button(en.transcript.title)).toBeTruthy())
+        button(en.transcript.title).click()
+        expect(fixture.navigate.mock.lastCall[0].params).toEqual({ downloadId: 'clip' })
+        render(null)
+        await wait(() => expect(find('.party-page')).toBeNull())
+
+        const held = Promise.withResolvers()
+        library.mockClear()
+        library.mockImplementation(async (query) => {
+          await held.promise
+          return read(query)
+        })
+        // The outgoing transcript player stays mounted through the first render of the library.
+        const popup = playerPopup()
+        const dialog = document.createElement('div')
+        dialog.setAttribute('role', 'dialog')
+        if (goOn === 'parked' || goOn === 'dialog') {
+          document.body.append(popup)
+        }
+        if (goOn === 'dialog') {
+          document.body.append(dialog)
+        }
+        try {
+          render()
+          await wait(() => expect(library).toHaveBeenCalled())
+          expect(librarySearch().value).toBe('clip')
+        } finally {
+          popup.remove()
+          dialog.remove()
+        }
+        if (goOn === 'search') {
+          librarySearch().focus()
+          input(librarySearch(), 'lake')
+        } else if (goOn === 'wheel') {
+          signal('wheel')
+          scrollPane().scrollTop = 40
+        }
+        held.resolve()
+        await wait(() => expect(find('.party-gallery').inert).toBe(false))
+        await settle()
+        if (goOn === 'nothing' || goOn === 'parked') {
+          await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+          expect(find('.party-inspector h2').textContent).toBe('clip.mp4')
+          return
+        }
+        expect(find('.party-viewer')).toBeNull()
+        expect(document.activeElement).toBe(goOn === 'search' ? librarySearch() : document.body)
+        expect(scrollPane().scrollTop).toBe(goOn === 'wheel' ? 40 : 0)
+        // The same history entry again: the return is over, and so is the search it began with.
+        render(null)
+        await wait(() => expect(find('.party-page')).toBeNull())
+        render()
+        await wait(() => expect(find('.party-tile')).toBeTruthy())
+        await settle()
+        expect(librarySearch().value).toBe(goOn === 'search' ? 'lake' : 'clip')
+        expect(find('.party-viewer')).toBeNull()
+      })
+  )
+}
 
 it.live('closes the viewer with Escape and returns to its tile', () =>
   workspace('escape', async ({ render }) => {
@@ -3862,7 +4365,9 @@ it.live('offers for each incomplete post only what can bring its files back', ()
     const posts = [...document.querySelectorAll('.party-post')]
     for (const [index, [id, , repair, offer]] of rows.entries()) {
       const reason = repair === 'copied' || repair === 'unreadable'
-      const buttons = [...posts[index].querySelectorAll('button')].map((node) => node.textContent)
+      const buttons = [...posts[index].querySelectorAll('button:not(.party-post-open)')].map(
+        (node) => node.textContent
+      )
       expect(buttons, id).toEqual(offer && !reason ? [offer] : [])
       if (reason) {
         expect(posts[index].textContent, id).toContain(offer)
@@ -4639,3 +5144,421 @@ it('uses the same one-hop page for the graph with incoming, outgoing and mutual 
   expect(graph.getNodeAttribute('record/0', 'color')).toBe('#751')
   expect(graph.nodes()).toEqual(['focus', ...points.map((point) => point.id)])
 })
+
+it.live(
+  'confirms, references and trains one photo apart, and returns to the reference filter',
+  () =>
+    workspace('independent-choices', async ({ client, render }) => {
+      const people = en.partyPeople
+      const owner = { ...(await client['Parties.Get']()), kind: 'person' }
+      let revision = 1
+      let ridge = { ...photos[2], reference: true }
+      let draft = {
+        partyId: owner.id,
+        generation: 0,
+        draftVersion: 1,
+        rows: [],
+        issues: ['empty'],
+        trigger: '',
+        use: '',
+        history: [],
+        stale: 0,
+        confirmed: false,
+        digest: '2'.repeat(64)
+      }
+      client['Parties.Get'] = async () => owner
+      client['Parties.Status'] = async () => ({ revision, pending: 0 })
+      client['Parties.Profiles'] = async () => page([], revision)
+      client['Parties.Websites'].mockImplementation(async () => page([], revision))
+      client['Parties.Library'].mockImplementation(async ({ references }) =>
+        page(references ? [ridge] : [photos[0], photos[1], ridge], revision)
+      )
+      client['Parties.Appearances'] = async ({ verdict }) =>
+        page(
+          [photos[0], photos[1], ridge].filter((row) => !verdict || row.verdict === verdict),
+          revision
+        )
+      client['Parties.OpenMedia'] = async () => ridge
+      client['Parties.Details'] = async ({ section }) =>
+        page(
+          section === 'parties'
+            ? [{ party: owner, verdict: ridge.verdict, version: revision }]
+            : [],
+          revision
+        )
+      client['Parties.Judge'].mockImplementation(async ({ verdict }) => {
+        ridge = { ...ridge, verdict }
+        revision += 1
+        return { revision }
+      })
+      client['Parties.SetReference'] = vi.fn()
+      const rendered = { width: 800, height: 800, sha256: '1'.repeat(64), detail: 8, light: 120 }
+      client['Parties.PreviewCrop'] = async () => ({
+        image: 'data:image/png;base64,AA==',
+        rendered
+      })
+      const saving = Promise.withResolvers()
+      client['Parties.Curate'] = vi.fn(async (request) => {
+        if (request.action === 'save') {
+          await saving.promise
+          draft = {
+            ...draft,
+            draftVersion: 2,
+            rows: [{ assessment: { edit: request.edit, rendered } }]
+          }
+        }
+        return {
+          ...draft,
+          revision,
+          rows:
+            ridge.verdict === 'appears'
+              ? [
+                  {
+                    source: {
+                      itemId: 'ridge',
+                      reference: true,
+                      groupShot: false,
+                      copies: [{ id: 'copy', path: ridge.path, available: true }]
+                    },
+                    reserved: false,
+                    duplicate: null,
+                    assessment: draft.rows[0]?.assessment ?? null
+                  }
+                ]
+              : []
+        }
+      })
+      render()
+      const references = () =>
+        [...document.querySelectorAll('.party-library-checks label')].find(
+          (label) => label.textContent.trim() === p.references
+        )
+      const box = () => references()?.querySelector('input')
+      await wait(() => expect(box()).toBeTruthy())
+      box().click()
+      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(1))
+      find('.party-tile').click()
+      await wait(() =>
+        expect(find('.party-question')?.textContent).toBe('Is Northline in this image?')
+      )
+      const answer = (label) => button(label, find('.party-appearance'))
+      await wait(() => expect(answer(p.verdict_appears).disabled).toBe(false))
+      expect(button(people.showConfirmed)).toBeUndefined()
+      answer(p.verdict_appears).click()
+      const open = () => button(people.training, find('.party-appearance'))
+      await wait(() => expect(open()).toBeTruthy())
+      open().click()
+      await wait(() => expect(button(people.select)?.disabled).toBe(false))
+      const dialog = find('.party-training')
+      button(people.select).click()
+      // An unrelated change reloads the viewer verdict while this selection is being saved.
+      const reads = client['Parties.Library'].mock.calls.length
+      revision += 1
+      try {
+        await vi.waitFor(
+          () => expect(client['Parties.Library'].mock.calls.length).toBeGreaterThan(reads),
+          { timeout: 2500, interval: 10 }
+        )
+        expect(dialog.isConnected).toBe(true)
+      } finally {
+        saving.resolve()
+      }
+      await wait(() =>
+        expect(find('.party-training').textContent).toContain('Saved training images: 1')
+      )
+      find('.party-training [aria-label="Close"]').click()
+      await wait(() => expect(find('.party-training')).toBeNull())
+      // The same reference is still open behind its filter.
+      expect(box().checked).toBe(true)
+      expect(find('.party-inspector h2').textContent).toBe('ridge.jpg')
+      await wait(() => expect(answer(p.clearAnswer).disabled).toBe(false))
+      answer(p.clearAnswer).click()
+      await wait(() => expect(open()).toBeUndefined())
+      expect(draft.rows[0].assessment.edit.decision).toBe('train')
+      expect(ridge.reference).toBe(true)
+      expect(client['Parties.SetReference']).not.toHaveBeenCalled()
+      await wait(() => expect(answer(p.verdict_appears).disabled).toBe(false))
+      answer(p.verdict_appears).click()
+      await wait(() => expect(button(people.showConfirmed)?.disabled).toBe(false))
+      button(people.showConfirmed).click()
+      await wait(() => expect(find('.party-people-tools')).toBeTruthy())
+      await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(1))
+      expect(find('.party-inspector')).toBeNull()
+      expect(document.activeElement === find('.party-gallery-heading h2')).toBe(true)
+      expect(find('.party-people-tools [data-testid="faces-open-suggestions"]')).toBeTruthy()
+      button(p.library).click()
+      await wait(() => expect(box()?.checked).toBe(true))
+    })
+)
+
+it.live('names a guest in Library without offering the choices of the party', () =>
+  workspace('library-guest', async ({ client, render }) => {
+    const owner = { ...(await client['Parties.Get']()), kind: 'person' }
+    client['Parties.Get'] = async () => owner
+    client['Parties.Details'] = async ({ section }) =>
+      page(section === 'parties' ? [{ party: guest, verdict: 'appears', version: 4 }] : [], 2)
+    render()
+    await wait(() => expect(find('.party-tile')).toBeTruthy())
+    find('.party-tile').click()
+    await wait(() => expect(button(p.changeTarget)).toBeTruthy())
+    button(p.changeTarget).click()
+    await wait(() => expect(find('.party-target-results button')).toBeTruthy())
+    find('.party-target-results button').click()
+    const appears = () => button(p.verdict_appears, find('.party-appearance'))
+    await wait(() => expect(appears().getAttribute('aria-pressed')).toBe('true'))
+    expect(find('.party-question').textContent).toBe('Is Rei in this image?')
+    expect(button(en.partyPeople.showConfirmed)).toBeUndefined()
+    expect(button(en.partyPeople.training)).toBeUndefined()
+    const id = button(p.addReference).getAttribute('aria-describedby')
+    expect(document.getElementById(id).textContent).toBe(`${p.references} · Northline`)
+  })
+)
+
+/** A library whose linked accounts fill several pages of two rows, or of as many as were asked for. */
+const manyAccounts = async (client, names, size = () => 2) => {
+  const owner = await client['Parties.Get']()
+  const library = { revision: 1, owner, stopped: [] }
+  library.rows = names.map((account) => ({
+    ...source,
+    account,
+    accountId: account,
+    owner,
+    standing: 'live',
+    state: 'claimed',
+    url: `https://www.instagram.com/${account}/`,
+    files: 1,
+    posts: 1
+  }))
+  client['Parties.Status'] = async () => ({ revision: library.revision, pending: 0 })
+  client['Parties.Library'].mockImplementation(async () => page(photos, library.revision))
+  client['Parties.Websites'].mockImplementation(async () => page([], library.revision))
+  client['Parties.Profiles'] = vi.fn(async (query) => {
+    const { partyId, accountId, renamedFrom, cursor } = query
+    const rows = partyId
+      ? library.rows
+          .filter((row) => !accountId || row.accountId === accountId)
+          .filter((row) => !renamedFrom || row.accountId !== renamedFrom)
+          .map((row) =>
+            library.stopped.includes(row.accountId) ? { ...row, updatesStopped: true } : row
+          )
+      : []
+    const start = Number(cursor ?? 0)
+    const end = start + size(query)
+    return {
+      ...page(rows.slice(start, end), library.revision),
+      total: rows.length,
+      next: end < rows.length ? String(end) : null
+    }
+  })
+  return library
+}
+const focused = (account) => expect(document.activeElement).toBe(accountRow(account))
+
+it.live('goes to a newly linked account that stands past the first page', () =>
+  workspace('landing', async ({ client, render }) => {
+    const library = await manyAccounts(client, ['ann', 'bea', 'cas', 'dee'])
+    const [first] = library.rows
+    const added = {
+      ...first,
+      account: 'zoe',
+      accountId: 'zoe',
+      url: 'https://www.instagram.com/zoe/'
+    }
+    client['Parties.PreviewAccounts'] = async () =>
+      accountDraft([{ ...added, accountId: null, owner: null, state: 'unclaimed' }], {
+        changes: 1,
+        revision: library.revision,
+        token: 'preview'
+      })
+    client['Parties.ApplyAccounts'] = vi.fn(async () => {
+      library.rows = [...library.rows, added]
+      library.revision += 1
+      return { revision: library.revision }
+    })
+    render()
+    await previewAddresses(added.url)
+    await saveAddresses()
+    await wait(() => focused('zoe'))
+    expect(accountRow('zoe').getAttribute('aria-current')).toBe('true')
+    expect(accountRow('ann').hasAttribute('aria-current')).toBe(false)
+    expect(mapPartyAccount).not.toHaveBeenCalled()
+    expect(mapAllPartyAccounts).not.toHaveBeenCalled()
+    expect(client['Parties.ApplyAccounts']).toHaveBeenCalledTimes(1)
+  })
+)
+
+it.live('keeps the new account in place and in focus when its list is read again', () =>
+  workspace('landing-refresh', async ({ client, render }) => {
+    const names = Array.from({ length: 59 }, (_, index) => `member${index + 1}`)
+    const library = await manyAccounts(client, names, ({ limit }) => limit)
+    const [first] = library.rows
+    const added = {
+      ...first,
+      account: 'zoe',
+      accountId: 'zoe',
+      url: 'https://www.instagram.com/zoe/'
+    }
+    client['Parties.PreviewAccounts'] = async () =>
+      accountDraft([{ ...added, accountId: null, owner: null, state: 'unclaimed' }], {
+        changes: 1,
+        revision: library.revision,
+        token: 'preview'
+      })
+    client['Parties.ApplyAccounts'] = async () => {
+      library.rows = [...library.rows, added]
+      library.revision += 1
+      return { revision: library.revision }
+    }
+    render()
+    await previewAddresses(added.url)
+    await saveAddresses()
+    await wait(() => focused('zoe'))
+    const accountRows = () => document.querySelectorAll('[role="dialog"] .party-account-row')
+    expect(accountRows()).toHaveLength(60)
+    // The list of the dialog. The page behind it asks for 48 rows, and Link for 20.
+    const limits = () =>
+      client['Parties.Profiles'].mock.calls
+        .map(([query]) => query)
+        .filter(({ partyId, limit }) => partyId && limit !== 48)
+        .map(({ limit }) => limit)
+    // Two revisions, because the first one alone could still answer from the read that found it.
+    for (const posts of [7, 8]) {
+      client['Parties.Profiles'].mockClear()
+      library.rows = library.rows.map((row) => (row.account === 'zoe' ? { ...row, posts } : row))
+      library.revision += 1
+      await vi.waitFor(
+        () => expect(accountRow('zoe')?.textContent).toContain(`${p.mapped} · ${posts}`),
+        { interval: 10, timeout: 4000 }
+      )
+      expect(accountRows()).toHaveLength(60)
+      focused('zoe')
+      expect(limits()).toEqual([100])
+    }
+  })
+)
+
+it.live('stops and resumes the updates of one account from its details', () =>
+  workspace('updates', async ({ client, render }) => {
+    const copy = en.partyAccountActions
+    const library = await manyAccounts(client, ['ann', 'bea', 'cas'])
+    client['Parties.SetAccountUpdates'] = vi.fn(async ({ accountId, stopped }) => {
+      library.stopped = stopped ? [accountId] : []
+      library.revision += 1
+      return { revision: library.revision }
+    })
+    render()
+    await openLinked()
+    // The list itself changes nothing.
+    for (const label of ['stop', 'remove', 'reused', 'renamed']) {
+      expect(button(copy[label])).toBeUndefined()
+    }
+    await wait(() => expect(button(en.partyAccounts.moreProfiles)?.disabled).toBe(false))
+    button(en.partyAccounts.moreProfiles).click()
+    await wait(() => expect(accountRow('cas')).toBeTruthy())
+    await openAccount('cas')
+    const stop = button(copy.stop)
+    stop.focus()
+    stop.click()
+    await wait(() => expect(button(copy.resume)?.getAttribute('aria-disabled')).toBe('false'))
+    // The same button takes the choice back, so it keeps the focus.
+    expect(document.activeElement).toBe(button(copy.resume))
+    expect(find('[role="dialog"]').textContent).toContain(copy.updatesOff)
+    expect(client['Parties.SetAccountUpdates']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'updates',
+      accountId: 'cas',
+      stopped: true
+    })
+    button(en.partyAccounts.backToLinked).click()
+    await wait(() => focused('cas'))
+    expect(accountRow('cas').textContent).toContain(copy.updatesStopped)
+    expect(accountRow('ann').textContent).not.toContain(copy.updatesStopped)
+
+    await openAccount('cas')
+    client['Parties.SetAccountUpdates'].mockRejectedValueOnce({ code: 'changed' })
+    button(copy.resume).click()
+    await wait(() => expect(find('[role="dialog"]').textContent).toContain(copy.changed))
+    await wait(() => expect(button(copy.resume)?.getAttribute('aria-disabled')).toBe('false'))
+    button(copy.resume).click()
+    await wait(() => expect(button(copy.stop)).toBeTruthy())
+  })
+)
+
+it.live('offers a change of username only with another name to choose, and goes back', () =>
+  workspace('renamed', async ({ client, render }) => {
+    const copy = en.partyAccountActions
+    const library = await manyAccounts(client, ['ann', 'bea', 'cas', 'dee'])
+    client['Parties.PreviewAccounts'] = vi.fn(async () =>
+      accountDraft([library.rows[0], library.rows[3]], { changes: 1, token: 'preview' })
+    )
+    render()
+    await openLinked()
+    await openAccount('ann')
+    await wait(() => expect(button(copy.renamed)?.disabled).toBe(false))
+    button(copy.renamed).click()
+    const select = () => find('[role="dialog"] select')
+    await wait(() => expect(select()).toBeTruthy())
+    await wait(() => expect(button(en.partyAccounts.moreProfiles)?.disabled).toBe(false))
+    button(en.partyAccounts.moreProfiles).click()
+    await wait(() => expect(select().querySelector('[value="dee"]')).toBeTruthy())
+    expect(select().querySelector('[value="ann"]')).toBeNull()
+    select().value = 'dee'
+    select().dispatchEvent(new Event('change', { bubbles: true }))
+    await wait(() => expect(button(en.partyAccounts.previewJoin).disabled).toBe(false))
+    button(en.partyAccounts.previewJoin).click()
+    await wait(() => expect(button(en.partyAccounts.applyJoin)).toBeTruthy())
+    expect(client['Parties.PreviewAccounts']).toHaveBeenCalledExactlyOnceWith({
+      partyId: 'renamed',
+      action: 'join',
+      accountId: 'ann',
+      targetId: 'dee'
+    })
+    const [old, current] = document.querySelectorAll('[role="dialog"] .party-account-list > li')
+    expect(old.textContent).toContain(copy.oldName)
+    expect(current.textContent).toContain(copy.currentName)
+    button(en.partyAccounts.cancelPreview).click()
+    await wait(() => expect(button(copy.backToAccount)).toBeTruthy())
+    button(copy.backToAccount).click()
+    await wait(() => expect(button(copy.remove)).toBeTruthy())
+
+    button(en.partyAccounts.backToLinked).click()
+    library.rows = library.rows.slice(0, 1)
+    library.revision += 1
+    await wait(() => focused('ann'))
+    await openAccount('ann')
+    await wait(() => expect(button(copy.reused)).toBeTruthy())
+    await wait(() => expect(button(copy.renamed)).toBeUndefined())
+  })
+)
+
+it.live('reviews a reused username for the chosen account only and leaves it unchanged', () =>
+  workspace('reused', async ({ client, render }) => {
+    const copy = en.partyAccountActions
+    await manyAccounts(client, ['ann', 'bea'])
+    client['Parties.PreviewAccounts'] = vi.fn()
+    client['Parties.Sources'] = vi.fn(async () =>
+      page([
+        {
+          ...source,
+          id: 'observation',
+          version: 1,
+          account: 'ann',
+          path: '/fixture/Moonrise.jpg',
+          post: 'Moon1',
+          reason: 'report',
+          state: 'supported'
+        }
+      ])
+    )
+    render()
+    await openLinked()
+    await openAccount('ann')
+    button(copy.reused).click()
+    await wait(() => expect(find('[role="dialog"]').textContent).toContain('Moonrise.jpg'))
+    expect(client['Parties.Sources']).toHaveBeenCalledWith(
+      expect.objectContaining({ partyId: 'reused', accountId: 'ann', state: 'supported' })
+    )
+    button(copy.backToAccount).click()
+    await wait(() => expect(button(copy.reused)).toBeTruthy())
+    expect(client['Parties.PreviewAccounts']).not.toHaveBeenCalled()
+  })
+)

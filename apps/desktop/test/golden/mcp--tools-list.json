@@ -3528,7 +3528,7 @@
       },
       {
         "name": "find_parties",
-        "description": "List parties, or search them: search matches the party name and the handles of its linked accounts. kind limits the list to persons, organizations or collectives. Rows carry id, kind, the number of accounts, file counts, confirmed (files with a confirmed appearance), cover (a local image path or null) and hasPortrait; see the profile picture with get_party_picture. Each file is counted once: items are in the library, waiting files need a source decision (list_party_sources with waiting=true) and unavailable files are not on disk (list_party_unavailable). partial means that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "description": "List parties or search by name or a linked handle with an optional @. matchedAccounts shows up to four matching handles and their sites, with exact matches first. A former handle has standing set to historical. kind limits the list to persons, organizations or collectives. Rows carry id, kind, the number of accounts, file counts, confirmed (files with a confirmed appearance), cover (a local image path or null) and hasPortrait; see the profile picture with get_party_picture. Each file is counted once: items are in the library, waiting files need a source decision (list_party_sources with waiting=true) and unavailable files are not on disk (list_party_unavailable). partial means that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -3851,6 +3851,12 @@
             },
             "search": {
               "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Search"
+            },
+            "accountId": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_1"
+            },
+            "renamedFrom": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1Id_2"
             }
           },
           "additionalProperties": false,
@@ -3867,6 +3873,20 @@
               "maxLength": 256,
               "title": "Search",
               "description": "A bounded label or search string for the party directory."
+            },
+            "vidbee/shared/Parties.model/Id_1": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "Only this account."
+            },
+            "vidbee/shared/Parties.model/Id_2": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "Only accounts that can take over the account with this accountId after a change of username: live ones of the same site and party. Empty when that account cannot be joined."
             }
           }
         },
@@ -3879,6 +3899,56 @@
         },
         "annotations": {
           "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "set_party_account_updates",
+        "description": "Stop or resume the party updates of one live linked account. stopped=true leaves the account out of future updates of its party until stopped=false. The link, files, posts, history and folder stay, and so do downloads that already run. Maps, collections and downloads that you ask for yourself still work. list_party_profiles shows updatesStopped on a stopped account. Unlinking or transferring the account ends the choice. To mark a former handle use preview_party_accounts action=retire.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Party id from find_parties or create_party."
+            },
+            "accountId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "accountId of a linked account from list_party_profiles."
+            },
+            "stopped": {
+              "type": "boolean",
+              "description": "true stops the updates of this account, false resumes them."
+            }
+          },
+          "required": ["partyId", "accountId", "stopped"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": false,
           "destructiveHint": false,
           "idempotentHint": true,
           "openWorldHint": false
@@ -5999,7 +6069,7 @@
       },
       {
         "name": "list_party_mapped_posts",
-        "description": "List the posts that maps found on the linked accounts, with their coverage: saved, partial, missing, unknown (the number of files is not known) or unavailable. missing=true hides only the posts that are saved completely, so partial, unknown and unavailable posts stay in the list. id is the mappedId of other tools. Download what is missing with preview_party_downloads. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
+        "description": "List the posts that maps found on the linked accounts, with their coverage: saved, partial, missing, unknown (the number of files is not known) or unavailable. missing=true hides only the posts that are saved completely, so partial, unknown and unavailable posts stay in the list. status keeps the posts of one kind: missing after a finished check, unverified while the check of the account is open. ids keeps exactly these posts. id is the mappedId of other tools. Download what is missing with preview_party_downloads. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null. changed=true means that the library changed between two pages; start again if you need every row.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -6029,9 +6099,150 @@
             },
             "missing": {
               "type": "boolean"
+            },
+            "status": {
+              "$ref": "#/$defs/vidbee~1shared~1Parties.model~1PostStatus"
+            },
+            "update": {
+              "type": "object",
+              "properties": {
+                "updateId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 160,
+                  "description": "Update id from get_party_update for this party."
+                },
+                "result": {
+                  "type": "string",
+                  "enum": [
+                    "added",
+                    "restored",
+                    "missing",
+                    "partial",
+                    "unverified"
+                  ]
+                }
+              },
+              "required": ["updateId", "result"],
+              "additionalProperties": false
+            },
+            "ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "maxItems": 1000,
+              "description": "Post ids from list_party_mapped_posts. Only these posts are listed, and an empty list matches none."
             }
           },
           "required": ["partyId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            },
+            "vidbee/shared/Parties.model/PostStatus": {
+              "type": "string",
+              "enum": [
+                "saved",
+                "partial",
+                "missing",
+                "unavailable",
+                "unverified",
+                "uncounted"
+              ],
+              "title": "PostStatus",
+              "description": "missing: a finished check found no saved file. unverified: no file was found, but the check is not finished. uncounted: files are saved and the total is unknown."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_party_update",
+        "description": "Read the latest update for this party, including verified file totals and outstanding checks. Returns null if there is no update. This starts no work and cannot open sign-in.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Party id from find_parties or create_party."
+            }
+          },
+          "required": ["partyId"],
+          "additionalProperties": false,
+          "$defs": {
+            "vidbee/shared/Parties.model/Id": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "title": "Id",
+              "description": "A bounded identifier for a local record or an opaque session token."
+            }
+          }
+        },
+        "outputSchema": {
+          "type": "object",
+          "properties": {
+            "result": {}
+          },
+          "required": ["result"]
+        },
+        "annotations": {
+          "readOnlyHint": true,
+          "destructiveHint": false,
+          "idempotentHint": true,
+          "openWorldHint": false
+        }
+      },
+      {
+        "name": "get_party_mapped_post",
+        "description": "Read one mapped post in full, without starting anything: its counts, checked (false means that a count of zero is not final, because a check is unfinished or a file waits for a source decision), waiting files, recorded (a file of the post was seen before) and its files with name and state: present, copied (a copy elsewhere is on disk), missing, unavailable or changed. It lists at most 200 files; total counts all. transfer is the number of known files in the recorded download that a repair repeats as a whole, or null.",
+        "inputSchema": {
+          "$schema": "https://json-schema.org/draft/2020-12/schema",
+          "type": "object",
+          "properties": {
+            "partyId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Party id from find_parties or create_party."
+            },
+            "mappedId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "Post id: id from list_party_mapped_posts, or mappedId from get_party_health."
+            },
+            "accountId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "description": "accountId of a linked account from list_party_profiles."
+            }
+          },
+          "required": ["partyId", "mappedId"],
           "additionalProperties": false,
           "$defs": {
             "vidbee/shared/Parties.model/Id": {
@@ -6472,7 +6683,7 @@
           },
           "required": ["partyIds", "accountIds", "listings", "policy", "media"],
           "additionalProperties": false,
-          "title": "DownloadScope",
+          "title": "ManualDownloadScope",
           "description": "Intersect owner, account and listing selections. Empty lists allow all values.",
           "$defs": {
             "vidbee/shared/Parties.model/Id": {
@@ -6528,7 +6739,7 @@
               "title": "DownloadReview",
               "description": "Preview only the held downloads (state review) of this batch. The other choices do not narrow or widen it. Pass the scope of that batch along with it."
             },
-            "vidbee/shared/Parties.model/DownloadScope": {
+            "vidbee/shared/Parties.model/ManualDownloadScope": {
               "type": "object",
               "properties": {
                 "partyIds": {
@@ -6573,7 +6784,7 @@
                 "media"
               ],
               "additionalProperties": false,
-              "title": "DownloadScope",
+              "title": "ManualDownloadScope",
               "description": "Intersect owner, account and listing selections. Empty lists allow all values."
             }
           }

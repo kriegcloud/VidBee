@@ -165,9 +165,16 @@ const connect = (
     )
     return yield* Effect.gen(function* () {
       yield* operation(() => chmodSync(path, 0o600))
-      yield* operation(() =>
+      yield* operation(() => {
         handle.function('face_similarity', { deterministic: true }, makeFaceSimilarity())
-      )
+        // SQLite lower() handles ASCII only. A Greek sigma at the end of a typed prefix
+        // can become ς even when it is σ in the full name. Compare both forms alike.
+        handle.function(
+          'party_search_name',
+          { deterministic: true, directOnly: true },
+          (name: string) => name.toLowerCase().replaceAll('ς', 'σ')
+        )
+      })
       const store = yield* operation(() =>
         runtimeForHandle(handle).runSync(
           makeStore().pipe(Effect.provide(MessageDigest.layerWebCrypto))
@@ -197,7 +204,7 @@ const connect = (
 const decodeEdits = S.decodeUnknownEffect(S.Array(MetadataEdit))
 const Digest = S.Struct({ sha: S.String })
 const decodeDigests = S.decodeUnknownEffect(S.Array(Digest))
-const ForgottenFiles = S.Struct({ taskId: S.String, files: S.Int })
+const ForgottenFiles = S.Struct({ taskId: S.String, files: S.Int, copies: S.NullOr(S.Int) })
 const PendingGap = S.Struct({
   taskId: S.String,
   created: S.Int,
@@ -723,15 +730,16 @@ export function makePartyStorage(userData: string): StorageOwner {
                     }
                     const files = yield* live.store.rows(
                       ForgottenFiles,
-                      'SELECT task_id taskId,files FROM forgotten_file WHERE sha=?',
+                      'SELECT task_id taskId,files,copies FROM forgotten_file WHERE sha=?',
                       last
                     )
-                    for (const { taskId, files: count } of files) {
+                    for (const { taskId, files: count, copies } of files) {
                       yield* copy.store.exec(
-                        'INSERT OR REPLACE INTO forgotten_file(task_id,sha,files) VALUES(?,?,?)',
+                        'INSERT OR REPLACE INTO forgotten_file(task_id,sha,files,copies) VALUES(?,?,?,?)',
                         taskId,
                         last,
-                        count
+                        count,
+                        copies
                       )
                     }
                   }

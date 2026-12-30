@@ -38,6 +38,7 @@ export const SavedCandidate = S.fromJsonString(
   S.Struct({
     also: Part.pipe(S.Array, S.optionalKey),
     member: S.optionalKey(S.String),
+    partyUpdateId: S.optionalKey(S.String),
     key: S.String,
     partyId: S.String,
     accountId: S.String,
@@ -327,6 +328,12 @@ export const stagePlan = Effect.fnUntraced(function* ({
   readonly admissions: Semaphore.Semaphore;
 }): Effect.fn.Return<M.DownloadPreview, M.PartyFailure> {
   const { db } = app;
+  const { partyUpdateId } = requested;
+  if (
+    partyUpdateId !== undefined &&
+    (requested.partyIds.length !== 1 || requested.accountIds.length === 0 || requested.review !== undefined)
+  )
+    return yield* fail("invalid");
   let excluded = 0;
   let unavailable = 0;
   let unknownFiles = 0;
@@ -370,18 +377,28 @@ export const stagePlan = Effect.fnUntraced(function* ({
   let present: ReadonlyArray<string> = [];
   if (requested.review === undefined) {
     const rows = yield* candidates(app, requested);
-    selected = A.map(rows, (row): Selected => ({ row }));
+    selected = A.map(
+      rows,
+      (row): Selected => ({
+        row: partyUpdateId === undefined ? row : { ...row, partyUpdateId },
+      })
+    );
   } else {
     const before = yield* readBatch(db, requested.review.batchId);
     const held = yield* heldSelection(app, requested.review);
-    scope = { ...before.scope, review: requested.review };
+    // Reviewing held work is a fresh manual preview. Never borrow an earlier update's identity.
+    const { partyIds, accountIds, media, policy, listings } = before.scope;
+    scope = { partyIds, accountIds, media, policy, listings, review: requested.review };
     selected = held.selected;
     present = held.present;
     excluded += present.length;
     unavailable += held.lost;
   }
   const sources = yield* Effect.forEach(selected, prepare, { concurrency: 1 }).pipe(Effect.map(A.flatten));
-  const items = collect(sources);
+  const planned = collect(sources);
+  // A party update may repeat a transfer but cannot decide between conflicting destination folders.
+  const items = partyUpdateId === undefined ? planned : A.filter(planned, (item) => item.conflict === null);
+  unavailable += planned.length - items.length;
   const prepared = A.reduce(items, 0, (total, { parts }) => total + parts.length);
   const token = key();
   const save = Effect.gen(function* () {
@@ -586,7 +603,12 @@ export const confirmPlan = Effect.fnUntraced(function* (
   const found = yield* db.first(
     TextId,
     `UPDATE download_batch SET phase='running',created=?,client=NULL,session=NULL,turn=${nextTurn}
-    WHERE id=? AND phase='preview' AND client=? AND session=? AND created>? RETURNING id`,
+    WHERE id=? AND phase='preview' AND client=? AND session=? AND created>?
+      AND (scope->>'$.partyUpdateId' IS NULL OR EXISTS(
+        SELECT 1 FROM party_update u WHERE u.id=download_batch.scope->>'$.partyUpdateId'
+          AND u.party_id=download_batch.scope->>'$.partyIds[0]'
+          AND u.body->>'$.batch'=download_batch.id AND u.body->>'$.result.phase'='saving'))
+    RETURNING id`,
     now,
     token,
     client,

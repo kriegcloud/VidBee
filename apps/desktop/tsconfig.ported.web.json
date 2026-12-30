@@ -268,6 +268,7 @@
     "src/shared/PartyCurationRules.model.ts",
     "src/shared/PartyMaintenance.model.ts",
     "src/shared/PartyMapQueue.model.ts",
+    "src/shared/PartyUpdate.model.ts",
     "src/shared/PartyConnections.model.ts",
     "src/shared/PartyDiscovery.model.ts",
     "src/shared/PartyFaces.model.ts",

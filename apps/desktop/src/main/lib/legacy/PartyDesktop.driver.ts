@@ -59,6 +59,7 @@ import { pathFailure } from './PartyPathFailure'
 import { makeAccountPictures, makePartyPortraits } from './PartyPortrait.driver'
 import { lendLibrary, partyRouteHost, subscriptionProfile } from './PartyRoutes.driver'
 import { makePartySidecar, sidecarPaths } from './PartySidecar.driver'
+import { partyTikTokSignIn } from './PartySignIn.driver'
 import { makePartyStorage } from './PartyStorage.driver'
 import { endedStart, watchStarts } from './StartOutcomes.driver'
 
@@ -183,6 +184,8 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
     storage,
     record: recordDesktopEvent,
     mapQueue,
+    signIn: partyTikTokSignIn,
+    updatesEnabled: () => process.env.VIDBEEP_DISABLE_PARTY_UPDATES !== '1',
     // The mappers know one listener only, so agents hear of a saved map together with the library.
     observeMaps: (listener) =>
       observeMappingEnds(() => {

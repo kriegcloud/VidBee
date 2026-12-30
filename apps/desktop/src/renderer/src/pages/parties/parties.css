@@ -401,6 +401,9 @@ div:has(> .party-page) {
   text-align: end;
 }
 .party-entry-count {
+  /* Keep the hidden account label inside its row. Otherwise centering a result
+     can also scroll the title bar above the directory. */
+  position: relative;
   color: var(--party-ink);
 }
 .party-entry-count > :last-child,
@@ -899,6 +902,24 @@ select.party-account-filter {
   color: var(--party-ground);
   background: var(--party-ink);
 }
+.party-next-steps {
+  margin-block-start: 0.625rem;
+}
+.party-people-tools {
+  margin-block-end: 1rem;
+}
+.party-training > :is(h3, p) {
+  margin-block: 0.75rem;
+}
+.party-training-choice {
+  display: grid;
+  justify-items: start;
+  gap: 0.625rem;
+  margin-block-end: 1rem;
+}
+.party-gallery.party-training-photos {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+}
 .party-detail-list li {
   display: grid;
   gap: 0.125rem;
@@ -1386,6 +1407,46 @@ button.party-link-option {
   justify-items: start;
   gap: 0.5rem;
 }
+.party-account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  inline-size: 100%;
+  min-block-size: var(--party-hit);
+  padding: 0.5rem;
+  border-radius: 0.5rem;
+  text-align: start;
+}
+.party-account-row > svg {
+  flex-shrink: 0;
+}
+[dir="rtl"] .party-account-row > svg {
+  transform: scaleX(-1);
+}
+.party-account-row strong {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.party-account-row:hover:enabled,
+.party-account-row[aria-current] {
+  background: var(--party-raised);
+}
+.party-accounts-dialog .party-account-list > li:has(> .party-account-row) {
+  padding-block: 0.5rem;
+}
+.party-account-updates,
+.party-account-decisions > li {
+  display: grid;
+  justify-items: start;
+  gap: 0.5rem;
+}
+.party-account-decisions button {
+  block-size: auto;
+  min-block-size: var(--party-hit);
+  max-inline-size: 100%;
+  white-space: normal;
+}
 .party-accounts-dialog .party-account-impact {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
@@ -1591,6 +1652,13 @@ button.party-link-option {
 .party-review-image img {
   inline-size: 100%;
   max-block-size: 54dvh;
+  object-fit: contain;
+}
+.party-training-choice .party-review-image {
+  inline-size: 100%;
+}
+.party-training-choice .party-review-image img {
+  max-block-size: min(24rem, 45dvh);
   object-fit: contain;
 }
 .party-comparison {
@@ -2872,6 +2940,7 @@ button.party-link-option {
 .party-layout button {
   display: grid;
   place-items: center;
+  border: 1px solid transparent;
   border-radius: 0.3125rem;
   width: calc(var(--party-hit) - 6px);
   height: calc(var(--party-hit) - 6px);
@@ -2880,6 +2949,9 @@ button.party-link-option {
 .party-layout button[aria-pressed="true"] {
   color: var(--party-ink);
   background: var(--party-raised);
+}
+.party-layout button[aria-pressed="true"] {
+  border-color: currentcolor;
 }
 .party-detail .party-view-content {
   margin-block-start: 0;

@@ -9,6 +9,7 @@ import { discoveryRequests } from "./PartyDiscovery.model.js";
 import { FolderChange } from "./PartyFolders.model.js";
 import { Maintenance, MaintenanceOutcome } from "./PartyMaintenance.model.js";
 import { MapQueueChange } from "./PartyMapQueue.model.js";
+import { PartyUpdateCommand } from "./PartyUpdate.model.js";
 
 const $I = $DesktopId.create("shared/Parties.model");
 const Count = S.Int.check(S.isGreaterThanOrEqualTo(0)).pipe(
@@ -307,7 +308,24 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
  */
 export const Summary = S.Struct({
   ...PartyLabel.fields,
-  matchedAccounts: S.optionalKey(S.Array(S.Struct({ site: Locator, account: Locator })).check(S.isMaxLength(4))),
+  matchedAccounts: S.optionalKey(
+    S.Array(
+      S.Struct({
+        site: Locator,
+        account: Locator,
+        standing: S.optionalKey(
+          S.Literal("historical").annotate({
+            description: "This party used the handle in the past. Another account can have it now.",
+          })
+        ),
+      })
+    )
+      .check(S.isMaxLength(4))
+      .annotate({
+        description:
+          "Up to four matching handles, exact matches first. Empty when only the name matched or no search was entered.",
+      })
+  ),
   accounts: Count,
   items: Count.annotate({ description: "Files in the party library, without hidden and withheld files." }),
   waiting: Count.annotate({
@@ -438,6 +456,11 @@ export const Profile = S.Struct({
   state: LiteralKit(["unclaimed", "claimed", "ambiguous", "invalid", "duplicate"]),
   files: Count,
   posts: Count,
+  updatesStopped: S.optionalKey(
+    S.Literal(true).annotate({
+      description: "The owner stopped the party updates of this account. Absent when updates include it.",
+    })
+  ),
 }).pipe(
   $I.annoteSchema("Profile", {
     description: "An account locator and its current claim, including ambiguous and duplicate inputs.",
@@ -559,6 +582,7 @@ export type AccountGap = typeof AccountGap.Type;
 export const Party = S.Struct({
   ...Summary.fields,
   mapped: Count,
+  partialPosts: S.optionalKey(Count),
   uncertain: Count.annotate({
     description: "Source matches to review. One file can have several, and a file in the library can have some too.",
   }),
@@ -792,6 +816,7 @@ export const Tile = S.Struct({
   direct: S.optionalKey(S.Boolean),
   sources: S.Array(Origin).check(S.isMaxLength(3)),
   sourceCount: Count,
+  partialPost: S.optionalKey(S.Struct({ id: Id, saved: Count, expected: Count })),
   copies: Count,
 }).pipe(
   $I.annoteSchema("Tile", {
@@ -861,6 +886,88 @@ export const Post = S.Struct({
  * @since 0.0.0
  */
 export type Post = typeof Post.Type;
+/**
+ * Filter mapped posts by their save status. A post without found files is `missing` only after a finished check, and
+ * otherwise `unverified`. `uncounted` posts have saved files, but the site did not say how many files there are.
+ *
+ * **Example** (Name the posts that need another check)
+ * ```ts
+ * import { PostStatus } from "./Parties.model.js"
+ * export const needsCheck = (status: PostStatus) => PostStatus.is.unverified(status)
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const PostStatus = LiteralKit(["saved", "partial", "missing", "unavailable", "unverified", "uncounted"]).pipe(
+  $I.annoteSchema("PostStatus", {
+    description:
+      "missing: a finished check found no saved file. unverified: no file was found, but the check is not finished. uncounted: files are saved and the total is unknown.",
+  })
+);
+/**
+ * Decoded save status of a mapped post. See {@link PostStatus} for the codec and example.
+ * @category models
+ * @since 0.0.0
+ */
+export type PostStatus = typeof PostStatus.Type;
+/**
+ * A file on record for a mapped post. A `copied` file is gone from its place while the same content exists elsewhere.
+ *
+ * **Example** (Recognize a lost file)
+ * ```ts
+ * import type { PostFile } from "./Parties.model.js"
+ * export const lost = (file: PostFile) => file.state === "missing"
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const PostFile = S.Struct({
+  itemId: Id,
+  name: S.String,
+  kind: kinds,
+  state: LiteralKit(["present", "copied", "missing", "unavailable", "changed"]),
+  // Hidden from this party by a person. The file itself stays.
+  excluded: S.Boolean,
+}).pipe($I.annoteSchema("PostFile", { description: "A file on record for a mapped post and where it stands now." }));
+/**
+ * Decoded file of a mapped post. See {@link PostFile} for the codec and example.
+ * @category models
+ * @since 0.0.0
+ */
+export type PostFile = typeof PostFile.Type;
+/**
+ * Everything on record about one mapped post. Reading it starts no scan and no download.
+ *
+ * **Example** (Say whether a count of zero is certain)
+ * ```ts
+ * import type { PostDetail } from "./Parties.model.js"
+ * export const isCheckedZero = ({ checked, post }: PostDetail) => checked && post.saved === 0
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const PostDetail = S.Struct({
+  revision: Count,
+  post: Post,
+  // Whether everything that could hold a file of this post was read. Without it more files can exist than were found.
+  checked: S.Boolean,
+  // Whether any file was ever matched to this post. Forgotten files leave no record, so false does not mean "never".
+  recorded: S.Boolean,
+  // Files that may belong to this post and wait for an answer about their account.
+  waiting: Count,
+  files: S.Array(PostFile),
+  total: Count,
+  // Known files of the saved download that a repeat would transfer again. Null when that is not known or only one.
+  transfer: S.NullOr(Count),
+  // The one linked account that holds this post, with the sizes of its Library and Posts.
+  account: S.NullOr(S.Struct({ id: Id, files: Count, posts: Count })),
+}).pipe($I.annoteSchema("PostDetail", { description: "The local record of one mapped post, its files and account." }));
+/**
+ * Decoded record of one mapped post. See {@link PostDetail} for the codec and example.
+ * @category models
+ * @since 0.0.0
+ */
+export type PostDetail = typeof PostDetail.Type;
 /**
  * A source observation with its attribution state and version. Use the row version when applying a source correction.
  *
@@ -1899,6 +2006,47 @@ export const DownloadReview = S.Struct({
 export type DownloadReview = typeof DownloadReview.Type;
 
 /**
+ * Choose downloads by hand. Only the main process starts a party update, so this cannot name one.
+ *
+ * **Example** (Check a manual choice)
+ *
+ * ```ts
+ * import * as S from "effect/Schema"
+ * import { ManualDownloadScope } from "./Parties.model.js"
+ *
+ * export const isManualDownloadScope = S.is(ManualDownloadScope)
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const ManualDownloadScope = S.Struct({
+  partyIds: S.Array(Id),
+  accountIds: S.Array(Id),
+  listings: S.Array(Search),
+  policy: DownloadPolicy,
+  media: DownloadMedia,
+  review: S.optionalKey(
+    DownloadReview.annotate({
+      description:
+        "Preview only the held downloads (state review) of this batch. The other choices do not narrow or widen it. Pass the scope of that batch along with it.",
+    })
+  ),
+}).pipe(
+  $I.annoteSchema("ManualDownloadScope", {
+    description: "Intersect owner, account and listing selections. Empty lists allow all values.",
+  })
+);
+
+/**
+ * Runtime type for {@link ManualDownloadScope}.
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export type ManualDownloadScope = typeof ManualDownloadScope.Type;
+
+/**
  * Intersect owner, account and listing selections. Empty lists allow all values.
  *
  * **Example** (Check a download value)
@@ -1911,17 +2059,9 @@ export type DownloadReview = typeof DownloadReview.Type;
  * @since 0.0.0
  */
 export const DownloadScope = S.Struct({
-  partyIds: S.Array(Id),
-  accountIds: S.Array(Id),
-  listings: S.Array(Search),
-  policy: DownloadPolicy,
-  media: DownloadMedia,
-  review: S.optionalKey(
-    DownloadReview.annotate({
-      description:
-        "Preview only the held downloads (state review) of this batch. The other choices do not narrow or widen it. Pass the scope of that batch along with it.",
-    })
-  ),
+  ...ManualDownloadScope.fields,
+  // Set only by the update of a party page. Its downloads are staged, checked and added without replacing a file.
+  partyUpdateId: S.optionalKey(Id),
 }).pipe(
   $I.annoteSchema("DownloadScope", {
     description: "Intersect owner, account and listing selections. Empty lists allow all values.",
@@ -2634,7 +2774,7 @@ export const requests = {
   ScanHealth: S.Struct({ ...healthScope, action: LiteralKit(["start", "pause", "resume"]) }),
   PreviewRecovery: HealthScope,
   ApplyRecovery: ActionToken,
-  PreviewDownloads: DownloadScope,
+  PreviewDownloads: ManualDownloadScope,
   StartDownloads: S.Struct({
     token: Id,
     galleries: S.optionalKey(
@@ -2706,7 +2846,23 @@ export const requests = {
     S.Struct({ ...party, action: S.Literal("file") }),
     S.Struct({ ...party, action: S.Literal("remove") }),
   ]),
-  Profiles: S.Struct({ ...paging, ...optionalParty, search: S.optionalKey(Search) }),
+  Profiles: S.Struct({
+    ...paging,
+    ...optionalParty,
+    search: S.optionalKey(Search),
+    accountId: S.optionalKey(Id.annotate({ description: "Only this account." })),
+    renamedFrom: S.optionalKey(
+      Id.annotate({
+        description:
+          "Only accounts that can take over the account with this accountId after a change of username: live ones of the same site and party. Empty when that account cannot be joined.",
+      })
+    ),
+  }),
+  SetAccountUpdates: S.Struct({
+    ...party,
+    accountId: Id,
+    stopped: S.Boolean.annotate({ description: "true stops the updates of this account, false resumes them." }),
+  }),
   ResolveAccounts: S.Struct({ urls: S.Array(Locator).check(S.isMaxLength(100)) }),
   PreviewAccounts: AccountDraft,
   ApplyAccounts: ActionToken,
@@ -2721,7 +2877,23 @@ export const requests = {
   }),
   RemoveWebsite: S.Struct({ ...party, id: Id }),
   Library: LibraryQuery,
-  Mapped: S.Struct({ ...party, ...paging, accountId: S.optionalKey(Id), missing: S.optionalKey(S.Boolean) }),
+  UpdateParty: PartyUpdateCommand,
+  Mapped: S.Struct({
+    ...party,
+    ...paging,
+    accountId: S.optionalKey(Id),
+    missing: S.optionalKey(S.Boolean),
+    status: S.optionalKey(PostStatus),
+    update: S.optionalKey(
+      S.Struct({ updateId: Id, result: LiteralKit(["added", "restored", "missing", "partial", "unverified"]) })
+    ),
+    ids: S.optionalKey(
+      S.Array(Id)
+        .check(S.isMaxLength(1000))
+        .annotate({ description: "Exactly these posts, such as the result of an update. An empty list matches none." })
+    ),
+  }),
+  Post: S.Struct({ ...party, mappedId: Id, accountId: S.optionalKey(Id) }),
   Appearances: LibraryQuery,
   Sources: S.Struct({
     ...party,

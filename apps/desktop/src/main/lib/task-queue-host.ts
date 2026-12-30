@@ -91,6 +91,7 @@ import { prepareVideoPublication } from './legacy/PartyCollection.driver'
 import {
   galleryPartyOptions,
   goneTaskFolder,
+  makeStagedOriginals,
   partyDestination,
   profileDestination,
   publishPartyOriginal,
@@ -99,6 +100,11 @@ import {
   verifiedPartyOriginal
 } from './legacy/PartyDestinations.driver'
 import { partyRouteHost, verifiedPartyImages } from './legacy/PartyRoutes.driver'
+import {
+  collectStagedMembers,
+  type StagingHost,
+  stagePartyUpdates
+} from './legacy/PartyUpdateStaging.driver'
 import { MediaTransformExecutor } from './media-transform-executor'
 import { announceAccountPicture } from './parties/AccountPictures'
 import {
@@ -137,8 +143,20 @@ const goneFolder = (routed: RunContext) =>
 export const dispatchInput = (task: Pick<Task, 'id' | 'input'>): Task['input'] =>
   routeToFolder({ taskId: task.id, attemptId: '', attemptNumber: 0, input: task.input }).input
 
+/** The library checks every file of a party update before it gets its place. */
+const stagingHost: StagingHost = {
+  plan: (ref) => Effect.runPromise(withPartyHost((host) => host.planPartyUpdate(ref))),
+  decide: (ref, files) =>
+    Effect.runPromise(withPartyHost((host) => host.decidePartyUpdate(ref, files))),
+  record: (taskId, result) =>
+    Effect.runPromise(withPartyHost((host) => host.recordPartyUpdate(taskId, result))),
+  offer: offerGalleryMembers,
+  // The profile folder is known only once the app runs.
+  originals: () => makeStagedOriginals(app.getPath('userData'))
+}
+
 const observeDesktopGallery = (executor: Executor): Executor =>
-  runInFolder(observeGallery(executor), routeToFolder, goneFolder)
+  runInFolder(observeGallery(stagePartyUpdates(executor, stagingHost)), routeToFolder, goneFolder)
 
 const observeGallery = observeGalleryDispatches({
   queue: () => getDesktopTaskQueue(),
@@ -236,7 +254,7 @@ const buildDownloadExecutor = (): OnlyFansBrowserExecutor => {
         }
       }),
     resolveFfmpegLocation,
-    offerMembers: offerGalleryMembers,
+    offerMembers: collectStagedMembers(offerGalleryMembers),
     preparePublication: (member, url, started, signal) =>
       prepareVideoPublication(member, url, started, signal, {
         program:
@@ -264,7 +282,7 @@ const buildDownloadExecutor = (): OnlyFansBrowserExecutor => {
     ],
     resolveFfmpegLocation,
     defaultDownloadDir: resolveDesktopDownloadDir(),
-    offerMembers: offerGalleryMembers
+    offerMembers: collectStagedMembers(offerGalleryMembers)
   })
   const capture = new BrowserCaptureExecutor({
     resolveSidecarScript: () =>

@@ -8,6 +8,7 @@ import * as D from "./PartyDiscovery.model.js";
 import { FaceCommand, FaceLookup, FaceMedia, FacePage } from "./PartyFaces.model.js";
 import { FolderResult, PartyFolders } from "./PartyFolders.model.js";
 import { MapQueueReading, MapQueueResult } from "./PartyMapQueue.model.js";
+import { PartyUpdate } from "./PartyUpdate.model.js";
 
 const operation = <K extends keyof typeof M.requests, A extends S.Top>(name: K, success: A) =>
   Rpc.make(`Parties.${name}` as const, { payload: M.requests[name], success, error: M.PartyFailure });
@@ -77,6 +78,7 @@ export const PartyRpcs = RpcGroup.make(
   operation("Rename", M.Party),
   operation("SetPortrait", S.NullOr(M.Delta)),
   operation("Profiles", M.page(M.Profile)),
+  operation("SetAccountUpdates", M.Delta),
   operation("ResolveAccounts", S.Array(M.Profile).check(S.isMaxLength(100))),
   operation("DiscoverAccounts", D.DiscoveryRun),
   operation("DiscoveryRuns", M.page(D.DiscoveryRun)),
@@ -113,6 +115,7 @@ export const PartyRpcs = RpcGroup.make(
   operation("RemoveWebsite", M.Delta),
   operation("Library", M.page(M.Tile)),
   operation("Mapped", M.page(M.Post)),
+  operation("Post", M.PostDetail),
   operation("Appearances", M.page(M.Tile)),
   operation("Sources", M.SourcePage),
   operation("Details", M.page(M.Detail)),
@@ -141,6 +144,7 @@ export const PartyRpcs = RpcGroup.make(
   operation("Folders", PartyFolders),
   operation("SetFolder", FolderResult),
   operation("AddLinks", M.AddLinksResult),
+  operation("UpdateParty", S.NullOr(PartyUpdate)),
   operation("MapQueue", MapQueueReading),
   operation("ControlMapQueue", MapQueueResult)
 );

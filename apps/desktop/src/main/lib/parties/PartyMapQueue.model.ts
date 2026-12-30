@@ -49,6 +49,8 @@ export type MapStep = typeof Step.Type;
  * @since 0.0.0
  */
 export const MapAccount = S.Struct({
+  accountVersion: S.optionalKey(S.Int),
+  link: S.optionalKey(S.String),
   url: S.String,
   name: S.String,
   site: S.NullOr(S.String),
@@ -103,6 +105,7 @@ export type MapEntry = typeof Entry.Type;
  * @since 0.0.0
  */
 export const MapBatch = S.Struct({
+  partyUpdateId: S.optionalKey(S.String),
   partyId: S.NullOr(S.String),
   accountId: S.optionalKey(S.String),
   url: S.NullOr(S.String),

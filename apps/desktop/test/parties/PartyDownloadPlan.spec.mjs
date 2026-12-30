@@ -46,6 +46,8 @@ const fixture = Effect.fnUntraced(function* () {
     return makePartyServices({ db, storage, files, liveTask: () => false })
   })
   const f = { root, storage, probed, files, app: yield* open() }
+  // The saved plan starts with a complete library scan unless a test opens a gap.
+  yield* f.app.db.exec('UPDATE library SET last_refresh=500')
   for (const [party, account] of people) {
     yield* f.app.db.exec('INSERT INTO party VALUES(?,?,?,?)', party, party, 'person', party)
     yield* f.app.db.exec(
@@ -188,6 +190,16 @@ const checked = (states) => ({
 })
 const plan = (name, test, timeout = 30_000) =>
   it.effect(name, Effect.fnUntraced(test, Effect.scoped), timeout)
+
+plan('holds unverified posts out of the plan until the first scan finishes', function* () {
+  const f = yield* fixture()
+  yield* f.app.db.exec('UPDATE library SET last_refresh=NULL')
+  yield* f.map('alice', ['unverified'])
+  expect(yield* f.preview()).toMatchObject({ posts: 0, eligible: 0 })
+  yield* f.app.db.exec('UPDATE library SET last_refresh=500')
+  expect(yield* f.preview()).toMatchObject({ posts: 1, eligible: 1 })
+  expect(f.calls).toEqual([])
+})
 
 plan(
   'counts posts, downloads and files apart and queues nothing before the approval',

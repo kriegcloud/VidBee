@@ -223,6 +223,7 @@ const screen = (id, counts, path, check) =>
           unattributed: 0
         })),
         'Parties.Refresh': vi.fn(async () => ({ revision: fixture.revision, pending: 0 })),
+        'Parties.UpdateParty': vi.fn(async () => null),
         'Parties.Get': vi.fn(async () => party),
         'Parties.Find': vi.fn(async () => page([party])),
         'Parties.Websites': async () => page([]),
@@ -304,7 +305,13 @@ for (const way of ['back', 'breadcrumb']) {
           search === '@silverpine'
             ? page([
                 { ...party, name: 'Alder Field', id: 'alder', matchedAccounts: hit('tiktok') },
-                { ...party, matchedAccounts: hit('instagram') }
+                { ...party, matchedAccounts: hit('instagram') },
+                {
+                  ...party,
+                  id: 'river',
+                  name: 'River Studio',
+                  matchedAccounts: [{ ...hit('instagram')[0], standing: 'historical' }]
+                }
               ])
             : page([party])
         )
@@ -314,7 +321,8 @@ for (const way of ['back', 'breadcrumb']) {
         await wait(() =>
           expect(all('.party-entry-match').map((node) => node.textContent)).toEqual([
             'TikTok @silverpine',
-            'Instagram @silverpine'
+            'Instagram @silverpine',
+            `Instagram @silverpine · ${en.partyAccounts.former}`
           ])
         )
         all('.party-entry')[1].click()
@@ -328,55 +336,462 @@ for (const way of ['back', 'breadcrumb']) {
         }
         await wait(() => expect(field()?.value).toBe('@silverpine'))
         await wait(() => expect(document.activeElement).toBe(all('.party-entry')[1]))
-        expect(all('.party-entry')).toHaveLength(2)
+        expect(all('.party-entry')).toHaveLength(3)
+        expect(text('.party-directory')).toContain(en.partyAccounts.former)
         expect(text('.party-directory')).toContain('Iris Wynn')
       }
     )
   )
 }
 
-it.live('creates a group without an account and finds it after leaving a search', () =>
-  screen(
-    'cedar',
-    { name: 'Cedar Trail', accounts: 0, kind: 'collective' },
-    '/parties',
-    async ({ client, party }) => {
-      const field = () => find('.party-directory-toolbar input')
-      client['Parties.Find'].mockImplementation(async ({ search }) =>
-        page(search === party.name ? [party] : [])
-      )
-      client['Parties.Profiles'].mockImplementation(async () => page([]))
-      client['Parties.Create'] = vi.fn(async () => party)
-      await wait(() => expect(field()).toBeTruthy())
-      typeInto(field(), '@silverpine')
-      await wait(() => expect(text('.party-page')).toContain(p.noMatches))
-      button(p.create).click()
-      await wait(() => expect(find('[role="dialog"] input')).toBeTruthy())
-      typeInto(find('[role="dialog"] input'), party.name)
-      const kind = find('[role="dialog"] select')
-      kind.value = party.kind
-      kind.dispatchEvent(new Event('change', { bubbles: true }))
-      await wait(() => expect(find('[type="submit"]').disabled).toBe(false))
-      find('[type="submit"]').click()
-      await wait(() => expect(text('.party-heading')).toContain(party.name))
-      expect(client['Parties.Create']).toHaveBeenCalledTimes(1)
-      expect(client['Parties.Create']).toHaveBeenCalledWith({
-        name: party.name,
-        kind: party.kind,
-        requestId: expect.any(String)
-      })
-      expect(find('[role="dialog"]')).toBeNull()
-      find('.party-breadcrumb a').click()
-      await wait(() => expect(field()?.value).toBe(party.name))
-      await wait(() => expect(document.activeElement).toBe(find('.party-entry')))
-      expect(text('.party-entry')).toContain(party.name)
-    }
+const field = () => find('.party-directory-toolbar input')
+const rowOf = (id) => find(`.party-directory [data-party="${id}"] .party-entry`)
+/** Long enough for a late focus: the page itself waits up to two frames before it moves one. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 80))
+const signal = (name, target = document.body) =>
+  target.dispatchEvent(
+    name === 'wheel'
+      ? new WheelEvent(name, { bubbles: true, deltaY: 120 })
+      : name === 'keydown'
+        ? new KeyboardEvent(name, { bubbles: true, key: 'PageDown' })
+        : new PointerEvent(name, { bubbles: true })
   )
+
+/**
+ * Sixty parties on two pages, where row 58 was opened from the scrolled second page. Each row is
+ * 100 pixels high, so the scroll position shows where a return went.
+ */
+const fromRow58 = (id, check) =>
+  screen(id, { items: 2 }, '/parties', async ({ client, party, router }) => {
+    const parties = Array.from({ length: 60 }, (_, index) => ({
+      ...party,
+      id: `${id}-${index + 1}`,
+      name: `Party ${index + 1}`
+    }))
+    const read = async ({ search, cursor }) => {
+      const found = parties.filter(({ name }) => name.includes(search))
+      return cursor
+        ? page(found.slice(48), found.length)
+        : { ...page(found.slice(0, 48), found.length), next: found.length > 48 ? 'rest' : null }
+    }
+    client['Parties.Get'].mockImplementation(async ({ partyId }) =>
+      parties.find((row) => row.id === partyId)
+    )
+    const findParties = client['Parties.Find'].mockImplementation(read)
+    const pane = () => find('.party-page').parentElement
+    const original = Element.prototype.getBoundingClientRect
+    const boxes = vi
+      .spyOn(Element.prototype, 'getBoundingClientRect')
+      .mockImplementation(function () {
+        const index = this.matches('.party-directory > li')
+          ? [...this.parentElement.children].indexOf(this)
+          : -1
+        return index < 0
+          ? original.call(this)
+          : new DOMRect(0, index * 100 - pane().scrollTop, 800, 100)
+      })
+    try {
+      await wait(() => expect(rowOf(`${id}-1`)?.closest('[inert]')).toBeNull())
+      // The directory keeps its loaded pages, so an earlier test may have read both already.
+      button(p.loadMore)?.click()
+      await wait(() => expect(all('.party-entry')).toHaveLength(60))
+      const entry = router.state.location.state.__TSR_key
+      const target = `${id}-58`
+      pane().scrollTop = 5600
+      rowOf(target).click()
+      await wait(() => expect(text('.party-heading')).toContain('Party 58'))
+      pane().scrollTop = 0
+      await check({ client, entry, findParties, pane, read, router, target })
+    } finally {
+      boxes.mockRestore()
+    }
+  })
+
+for (const way of ['back', 'breadcrumb']) {
+  it.live(`reads on to row 58 of the directory by ${way} and focuses it in place`, () =>
+    fromRow58(`long-${way}`, async ({ entry, findParties, pane, read, router, target }) => {
+      // A scan refuses the second page once, so the first page comes back alone.
+      let refused = false
+      findParties.mockClear()
+      findParties.mockImplementation(async (query) => {
+        if (query.cursor && !refused) {
+          refused = true
+          throw Object.assign(new Error('fixture'), { code: 'staleCursor' })
+        }
+        return read(query)
+      })
+      if (way === 'back') {
+        router.history.back()
+      } else {
+        find('.party-breadcrumb a').click()
+      }
+      const further = () => findParties.mock.calls.filter(([{ cursor }]) => cursor)
+      await wait(() => expect(further()).toHaveLength(2))
+      await wait(() => expect(document.activeElement).toBe(rowOf(target)))
+      expect(document.activeElement.closest('li').dataset.party).toBe(target)
+      expect(all('.party-entry')).toHaveLength(60)
+      expect(all('.party-entry').indexOf(document.activeElement)).toBe(57)
+      expect(pane().scrollTop).toBe(5600)
+      const { pathname, state } = router.state.location
+      expect(pathname).toBe('/parties')
+      // Back is the same history entry. The breadcrumb makes a new one that names it.
+      expect(way === 'back' ? state.__TSR_key : state.partyDirectory).toBe(entry)
+      expect(JSON.stringify(router.state.location)).not.toContain('Party 58')
+    })
+  )
+}
+
+/** Goes back while the directory is still being read. The answer comes with `finish`. */
+const holdDirectory = async ({ findParties, read, router }) => {
+  const held = Promise.withResolvers()
+  findParties.mockClear()
+  findParties.mockImplementation(async (query) => {
+    await held.promise
+    return read(query)
+  })
+  router.history.back()
+  await wait(() => expect(findParties).toHaveBeenCalled())
+  return async () => {
+    held.resolve()
+    await wait(() => expect(find('.party-directory').inert).toBe(false))
+    await settle()
+  }
+}
+
+for (const [name, act, focused] of [
+  ['someone moves to the search field', () => field().focus(), field],
+  ['someone points somewhere', () => signal('pointerdown'), () => document.body],
+  ['someone scrolls', () => signal('wheel'), () => document.body],
+  ['someone scrolls with a key', () => signal('keydown'), () => document.body]
+]) {
+  it.live(`leaves focus and scroll alone when ${name} before the directory is back`, () =>
+    fromRow58(`yield-${name.replaceAll(' ', '-')}`, async (context) => {
+      const { pane, target } = context
+      const finish = await holdDirectory(context)
+      act()
+      pane().scrollTop = 700
+      await finish()
+      expect(rowOf(target)).toBeTruthy()
+      expect(document.activeElement).toBe(focused())
+      expect(pane().scrollTop).toBe(700)
+    })
+  )
+}
+
+it.live('leaves a new search alone when the directory comes back', () =>
+  fromRow58('yield-typing', async (context) => {
+    const { pane, target } = context
+    const finish = await holdDirectory(context)
+    field().focus()
+    // The row to return to is part of this search as well.
+    typeInto(field(), 'Party 5')
+    await finish()
+    await wait(() => expect(all('.party-entry')).toHaveLength(11))
+    await settle()
+    expect(rowOf(target)).toBeTruthy()
+    expect(document.activeElement).toBe(field())
+    expect(field().value).toBe('Party 5')
+    expect(pane().scrollTop).toBe(0)
+  })
 )
 
+it.live('keeps the focus in a dialog that opened before the directory is back', () =>
+  fromRow58('yield-dialog', async (context) => {
+    const { pane, target } = context
+    const finish = await holdDirectory(context)
+    const create = button(p.create)
+    create.focus()
+    create.click()
+    await wait(() => expect(find('[role="dialog"]')?.contains(document.activeElement)).toBe(true))
+    await finish()
+    expect(rowOf(target)).toBeTruthy()
+    expect(find('[role="dialog"]').contains(document.activeElement)).toBe(true)
+    expect(pane().scrollTop).toBe(0)
+    named(p.close).click()
+    await wait(() => expect(find('[role="dialog"]')).toBeNull())
+    await wait(() => expect(document.activeElement).toBe(create))
+  })
+)
+
+const directoryError = () => find('.party-page > .party-notice[role="alert"]')
+/** Goes back to a directory that cannot be read. */
+const failDirectory = async ({ findParties, router }, before = () => undefined) => {
+  const failed = Promise.withResolvers()
+  findParties.mockClear()
+  findParties.mockImplementation(() => failed.promise)
+  router.history.back()
+  await wait(() => expect(findParties).toHaveBeenCalled())
+  before()
+  failed.reject({ code: 'unavailable' })
+  await wait(() => expect(directoryError()).toBeTruthy())
+}
+
+it.live('searches after a failed return without going to the old row', () =>
+  fromRow58('error-search', async (context) => {
+    const { findParties, read, target } = context
+    await failDirectory(context)
+    findParties.mockImplementation(read)
+    field().focus()
+    typeInto(field(), 'Party 5')
+    await wait(() => expect(all('.party-entry')).toHaveLength(11))
+    await settle()
+    expect(rowOf(target)).toBeTruthy()
+    expect(document.activeElement).toBe(field())
+  })
+)
+
+for (const wentOn of [false, true]) {
+  it.live(
+    wentOn
+      ? 'does not go back to the row after a retry when someone had scrolled on before the failure'
+      : 'goes back to the row after a retry',
+    () =>
+      fromRow58(`retry-${wentOn}`, async (context) => {
+        const { findParties, pane, read, target } = context
+        await failDirectory(context, () => {
+          if (wentOn) {
+            signal('wheel')
+          }
+        })
+        findParties.mockImplementation(read)
+        // Reaching the button takes a key or the pointer.
+        signal('keydown')
+        const retry = button(p.retry)
+        retry.focus()
+        retry.click()
+        await wait(() => expect(find('.party-directory').inert).toBe(false))
+        await settle()
+        expect(document.activeElement === rowOf(target)).toBe(!wentOn)
+        expect(pane().scrollTop).toBe(wentOn ? 0 : 5600)
+      })
+  )
+}
+
+it.live('keeps the focus in a shared download that opens over a remembered directory', () =>
+  fromRow58('shared', async ({ client, entry, findParties, pane, read, router, target }) => {
+    const batch = {
+      id: 'shared-batch',
+      createdAt: 1000,
+      phase: 'paused',
+      scope: {
+        partyIds: [target, 'shared-1'],
+        accountIds: [],
+        listings: [],
+        policy: 'new',
+        media: 'all'
+      },
+      total: 2,
+      active: 0,
+      pending: 2,
+      completed: 0,
+      failed: 0,
+      skipped: 0
+    }
+    client['Parties.DownloadBatches'] = vi.fn(async () => [batch])
+    client['Parties.Health'].mockImplementation(async () => ({ sources: [] }))
+    expect(router.state.location.state.partyDirectory).toBe(entry)
+    find('[data-testid="downloads-open"]').click()
+    await wait(() => expect(button(en.partyDownloads.viewShared)).toBeTruthy())
+    const held = Promise.withResolvers()
+    findParties.mockClear()
+    findParties.mockImplementation(async (query) => {
+      await held.promise
+      return read(query)
+    })
+    button(en.partyDownloads.viewShared).click()
+    await wait(() => expect(router.state.location.pathname).toBe('/parties'))
+    await wait(() => expect(find('[data-testid="downloads-resume"]')).toBeTruthy())
+    await wait(() => expect(findParties).toHaveBeenCalled())
+    expect(router.state.location.state.partyDirectory).toBeUndefined()
+    held.resolve()
+    await wait(() => expect(find('.party-directory').inert).toBe(false))
+    await settle()
+    expect(rowOf(target)).toBeTruthy()
+    expect(find('[role="dialog"]').contains(document.activeElement)).toBe(true)
+    expect(pane().scrollTop).toBe(0)
+    named(p.close).click()
+    await wait(() => expect(find('[role="dialog"]')).toBeNull())
+    await wait(() => expect(document.activeElement).toBe(find('[data-testid="downloads-open"]')))
+  })
+)
+
+for (const way of ['back', 'breadcrumb']) {
+  it.live(`shows an edited search again on a later visit after a return by ${way}`, () =>
+    fromRow58(`edited-${way}`, async ({ router, target }) => {
+      const goBack = () =>
+        way === 'back' ? router.history.back() : find('.party-breadcrumb a').click()
+      goBack()
+      await wait(() => expect(document.activeElement).toBe(rowOf(target)))
+      typeInto(field(), 'Party 58')
+      await wait(() => expect(all('.party-entry')).toHaveLength(1))
+      rowOf(target).click()
+      await wait(() => expect(text('.party-heading')).toContain('Party 58'))
+      goBack()
+      await wait(() => expect(field()?.value).toBe('Party 58'))
+      await wait(() => expect(document.activeElement).toBe(rowOf(target)))
+      field().focus()
+      typeInto(field(), 'Party 5')
+      await wait(() => expect(all('.party-entry')).toHaveLength(11))
+      // Another part of the app opens a party without a word about the directory.
+      await router.navigate({ to: '/parties/$partyId', params: { partyId: target } })
+      await wait(() => expect(text('.party-heading')).toContain('Party 58'))
+      router.history.back()
+      await wait(() => expect(field()?.value).toBe('Party 5'))
+      await wait(() => expect(all('.party-entry')).toHaveLength(11))
+      await settle()
+      // Nobody opened a row from this search, so no row takes the focus.
+      expect(document.activeElement).toBe(document.body)
+      expect(JSON.stringify(router.state.location)).not.toContain('Party 5')
+    })
+  )
+}
+
+const directoryPage = (matches, cursor, limit) => {
+  const start = Number(cursor ?? '0')
+  const next = start + limit
+  return {
+    ...page(matches.slice(start, next), matches.length),
+    next: next < matches.length ? String(next) : null
+  }
+}
+
+for (const [change, expectedIndex] of [
+  ['insert', 48],
+  ['rename', 48],
+  ['rename-and-removal', 48],
+  ['earlier-removal', 46],
+  ['remove', -1],
+  ['replacement', -1]
+]) {
+  const query = `Edge ${change}`
+  it.live(`restores a directory page boundary after a concurrent ${change}`, () =>
+    screen(`edge-${change}`, { name: `${query} 147` }, '/parties', async ({ client, party }) => {
+      const matches = Array.from({ length: 141 }, (_, index) =>
+        index === 47
+          ? party
+          : { ...party, id: `neighbor-${index}`, name: `${query} ${100 + index}` }
+      )
+      const requests = client['Parties.Find'].mockImplementation(
+        async ({ search, cursor, limit }) =>
+          directoryPage(search === query ? matches : [], cursor, limit)
+      )
+      await wait(() => expect(field()).toBeTruthy())
+      typeInto(field(), query)
+      await wait(() => expect(rowOf(party.id)?.closest('[inert]')).toBeNull())
+      expect(all('.party-entry')).toHaveLength(48)
+      rowOf(party.id).click()
+      await wait(() => expect(text('.party-heading')).toContain(party.name))
+      if (change === 'rename-and-removal') {
+        // This row leaves as the next one moves up, so the total falls while the party moves down.
+        matches.pop()
+      }
+      if (change === 'rename' || change === 'rename-and-removal') {
+        matches.unshift({ ...matches.pop(), name: `${query} 099` })
+      }
+      if (change === 'earlier-removal') {
+        matches.shift()
+      }
+      if (change === 'remove' || change === 'replacement') {
+        matches.splice(47, 1)
+      }
+      if (change === 'insert' || change === 'replacement') {
+        matches.unshift({ ...party, id: 'new-first', name: `${query} 099` })
+      }
+      requests.mockClear()
+      find('.party-breadcrumb a').click()
+      await wait(() => expect(field()?.value).toBe(query))
+      await wait(() =>
+        expect(document.activeElement).toBe(expectedIndex < 0 ? field() : rowOf(party.id))
+      )
+      expect(all('.party-entry').indexOf(rowOf(party.id))).toBe(expectedIndex)
+      // A party on the first page needs no second read, and a missing one gets no third.
+      expect(requests.mock.calls.map(([request]) => request.cursor)).toEqual(
+        change === 'earlier-removal' ? [undefined] : [undefined, '48']
+      )
+    })
+  )
+}
+
+for (const [previous, interrupt] of [
+  [0, false],
+  [97, false],
+  [97, true]
+]) {
+  const outcome = interrupt ? 'keeps a newer search' : 'finds the new row'
+  it.live(
+    `creates a group without an account and ${outcome} after ${previous} earlier matches`,
+    () =>
+      screen(
+        `cedar-${previous}-${interrupt}`,
+        { name: interrupt ? 'Cedar Hills' : 'Cedar Trail', accounts: 0, kind: 'collective' },
+        '/parties',
+        async ({ client, party }) => {
+          const matches = Array.from({ length: previous }, (_, index) => ({
+            ...party,
+            id: `archive-${index}`,
+            name: `Archive ${index} ${party.name}`
+          }))
+          matches.push(party)
+          const held = Promise.withResolvers()
+          const requests = client['Parties.Find'].mockImplementation(
+            async ({ search, cursor, limit }) => {
+              if (interrupt && cursor === '48') {
+                await held.promise
+              }
+              return directoryPage(search === party.name ? matches : [], cursor, limit)
+            }
+          )
+          client['Parties.Profiles'].mockImplementation(async () => page([]))
+          client['Parties.Create'] = vi.fn(async () => party)
+          await wait(() => expect(field()).toBeTruthy())
+          typeInto(field(), '@silverpine')
+          await wait(() => expect(text('.party-page')).toContain(p.noMatches))
+          button(p.create).click()
+          await wait(() => expect(find('[role="dialog"] input')).toBeTruthy())
+          typeInto(find('[role="dialog"] input'), party.name)
+          const kind = find('[role="dialog"] select')
+          kind.value = party.kind
+          kind.dispatchEvent(new Event('change', { bubbles: true }))
+          await wait(() => expect(find('[type="submit"]').disabled).toBe(false))
+          find('[type="submit"]').click()
+          await wait(() => expect(text('.party-heading')).toContain(party.name))
+          expect(client['Parties.Create']).toHaveBeenCalledTimes(1)
+          expect(client['Parties.Create']).toHaveBeenCalledWith({
+            name: party.name,
+            kind: party.kind,
+            requestId: expect.any(String)
+          })
+          expect(find('[role="dialog"]')).toBeNull()
+          find('.party-breadcrumb a').click()
+          await wait(() => expect(field()?.value).toBe(party.name))
+          if (interrupt) {
+            await wait(() =>
+              expect(requests).toHaveBeenCalledWith(expect.objectContaining({ cursor: '48' }))
+            )
+            field().focus()
+            typeInto(field(), '@elsewhere')
+            held.resolve()
+            await wait(() => expect(text('.party-page')).toContain(p.noMatches))
+            expect(document.activeElement).toBe(field())
+            expect(field().value).toBe('@elsewhere')
+            expect(requests).not.toHaveBeenCalledWith(expect.objectContaining({ cursor: '96' }))
+            return
+          }
+          await wait(() => expect(document.activeElement).toBe(rowOf(party.id)))
+          expect(rowOf(party.id).textContent).toContain(party.name)
+          expect(all('.party-entry')).toHaveLength(previous + 1)
+        }
+      )
+  )
+}
+
 it.live('keeps file order, keyboard navigation and selection while switching the layout', () =>
-  screen('masonry', { items: 3 }, '/parties/masonry', async ({ client }) => {
+  screen('masonry', { items: 3, mapped: 2 }, '/parties/masonry', async ({ client }) => {
     await wait(() => expect(all('.party-masonry .party-tile')).toHaveLength(3))
+    expect(button(p.library).getAttribute('aria-label')).toBe(`${p.library} 3`)
+    expect(button(p.mapped).getAttribute('aria-label')).toBe(`${p.mapped} 2`)
+    expect(named(en.partyGallery.masonry).getAttribute('aria-pressed')).toBe('true')
+    expect(named(en.partyGallery.grid).getAttribute('aria-pressed')).toBe('false')
     const ids = () => all('.party-tile').map((tile) => tile.dataset.item)
     const expected = ['saved0', 'saved1', 'saved2']
     expect(ids()).toEqual(expected)
@@ -393,6 +808,8 @@ it.live('keeps file order, keyboard navigation and selection while switching the
     find('.party-file-select').click()
     named(en.partyGallery.grid).click()
     await wait(() => expect(find('.party-masonry')).toBeNull())
+    expect(named(en.partyGallery.masonry).getAttribute('aria-pressed')).toBe('false')
+    expect(named(en.partyGallery.grid).getAttribute('aria-pressed')).toBe('true')
     expect(ids()).toEqual(expected)
     expect(find('.party-file-select').checked).toBe(true)
     named(en.partyGallery.masonry).click()

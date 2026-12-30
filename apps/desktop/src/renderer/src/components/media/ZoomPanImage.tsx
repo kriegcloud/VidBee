@@ -37,6 +37,8 @@ interface ZoomPanImageProps {
   describedBy?: string
   /** Accessible name of the interactive viewer region. */
   label: string
+  /** Left, top, width and height of an area to outline, each as a part of the picture. */
+  mark?: readonly number[]
   onError?: () => void
   onLoad?: (size: ImageSize) => void
   /** Reports the scale relative to natural pixels (1 = 100%) and whether the view is fitted. */
@@ -62,6 +64,7 @@ export function ZoomPanImage({
   className,
   describedBy,
   label,
+  mark,
   onError,
   onLoad,
   onScaleChange,
@@ -257,6 +260,16 @@ export function ZoomPanImage({
     )
   }
 
+  // The picture and its mark share one frame, so the mark stays on its place while zooming.
+  const frame = shown && {
+    height: shown.height,
+    transform: `translate(-50%, -50%) translate(${effectiveView.x}px, ${effectiveView.y}px) scale(${effectiveView.scale})`,
+    transition:
+      animate && !dragging ? `transform ${ZOOM_ANIMATION_MS}ms cubic-bezier(0.2, 0, 0, 1)` : 'none',
+    width: shown.width
+  }
+  const [left = 0, top = 0, width = 0, height = 0] = mark ?? []
+
   return (
     <div
       aria-describedby={describedBy}
@@ -284,23 +297,36 @@ export function ZoomPanImage({
           src={placeholderSrc}
         />
       ) : null}
-      {shown ? (
+      {shown && frame ? (
         <img
           alt={alt}
           className="absolute top-1/2 left-1/2 max-w-none origin-center will-change-transform"
           draggable={false}
           key={shown.src}
           src={shown.src}
-          style={{
-            height: shown.height,
-            transform: `translate(-50%, -50%) translate(${effectiveView.x}px, ${effectiveView.y}px) scale(${effectiveView.scale})`,
-            transition:
-              animate && !dragging
-                ? `transform ${ZOOM_ANIMATION_MS}ms cubic-bezier(0.2, 0, 0, 1)`
-                : 'none',
-            width: shown.width
-          }}
+          style={frame}
         />
+      ) : null}
+      {frame && mark ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 left-1/2 origin-center"
+          style={frame}
+        >
+          <div
+            className="absolute rounded-[4%]"
+            data-testid="image-viewer-mark"
+            style={{
+              height: `${height * 100}%`,
+              left: `${left * 100}%`,
+              // White with a dark edge stays visible on every picture. The width ignores the zoom.
+              outline: `${3 / effectiveView.scale}px solid white`,
+              boxShadow: `0 0 0 ${5 / effectiveView.scale}px black`,
+              top: `${top * 100}%`,
+              width: `${width * 100}%`
+            }}
+          />
+        </div>
       ) : null}
     </div>
   )

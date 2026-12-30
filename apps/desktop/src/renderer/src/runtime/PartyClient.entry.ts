@@ -78,6 +78,7 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
     "Parties.Rename": invoke(client["Parties.Rename"]),
     "Parties.SetPortrait": invoke(client["Parties.SetPortrait"]),
     "Parties.Profiles": invoke(client["Parties.Profiles"]),
+    "Parties.SetAccountUpdates": invoke(client["Parties.SetAccountUpdates"]),
     "Parties.ResolveAccounts": invoke(client["Parties.ResolveAccounts"]),
     "Parties.DiscoverAccounts": invoke(client["Parties.DiscoverAccounts"]),
     "Parties.DiscoveryRuns": invoke(client["Parties.DiscoveryRuns"]),
@@ -108,6 +109,7 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
     "Parties.RemoveWebsite": invoke(client["Parties.RemoveWebsite"]),
     "Parties.Library": invoke(client["Parties.Library"]),
     "Parties.Mapped": invoke(client["Parties.Mapped"]),
+    "Parties.Post": invoke(client["Parties.Post"]),
     "Parties.Appearances": invoke(client["Parties.Appearances"]),
     "Parties.Sources": invoke(client["Parties.Sources"]),
     "Parties.Details": invoke(client["Parties.Details"]),
@@ -136,6 +138,7 @@ const bindClient = (document: Binding, client: CapabilityClient): PartyMethods =
     "Parties.Folders": invoke(client["Parties.Folders"]),
     "Parties.SetFolder": invoke(client["Parties.SetFolder"]),
     "Parties.AddLinks": invoke(client["Parties.AddLinks"]),
+    "Parties.UpdateParty": invoke(client["Parties.UpdateParty"]),
     "Parties.MapQueue": invoke(client["Parties.MapQueue"]),
     "Parties.ControlMapQueue": invoke(client["Parties.ControlMapQueue"]),
   };

@@ -1,5 +1,5 @@
 import { Plus, Search } from 'lucide-react'
-import { useCallback, useDeferredValue, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useDeferredValue, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PartyLabel } from '../../../../shared/Parties.model'
 import { PartyFailure } from '../../../../shared/Parties.model'
@@ -14,7 +14,7 @@ import type { Face, FaceMethods } from './PartyFaces.model'
 import { supportsFaces } from './PartyFaces.model'
 import { PartyDialog } from './PartyMaintenance'
 import { usePartyPages, usePartyQuery } from './PartyQueries'
-import { EmptyPartyView, PartyCover, PartyError, PartyPageFooter } from './PartyUI'
+import { EmptyPartyView, OriginLabel, PartyCover, PartyError, PartyPageFooter } from './PartyUI'
 
 export const faceClient = async (): Promise<FaceMethods> => {
   const client = await partyClient()
@@ -110,12 +110,17 @@ export function FacePersonPicker({
 export function FaceViewer({
   close,
   face,
+  finalFocus,
   moments,
+  question,
   title
 }: {
   close: () => void
   face: Face
+  finalFocus?: () => boolean
   moments: readonly Face[]
+  /** What to decide about the marked face. It appears once the photo is on screen. */
+  question?: (ready: boolean) => ReactNode
   title: string
 }) {
   const { t } = useTranslation()
@@ -149,6 +154,7 @@ export function FaceViewer({
     <PartyDialog
       close={close}
       description={`${face.file} · ${t('partyFaces.viewerHelp')}`}
+      finalFocus={finalFocus}
       title={title}
     >
       <PartyError code={media.error} retry={media.retry} />
@@ -173,12 +179,25 @@ export function FaceViewer({
               alt={title}
               className="h-full w-full"
               label={t('parties.imageViewer')}
+              mark={question && media.data.box}
               onError={() => setFailed(true)}
               src={media.data.url}
             />
           )}
         </div>
       )}
+      {!!media.data?.sources?.length && (
+        <div className="party-row party-muted party-origin">
+          <span>{t('parties.section_sources')}</span>
+          {media.data.sources.map((origin) => (
+            <OriginLabel
+              key={JSON.stringify([origin.site, origin.account, origin.listing])}
+              origin={origin}
+            />
+          ))}
+        </div>
+      )}
+      {question?.(media.data?.box !== undefined && !media.error && !failed)}
       {media.data?.kind === 'video' && (
         <fieldset aria-label={t('partyFaces.moments')} className="party-row">
           {moments.map((moment) => (
