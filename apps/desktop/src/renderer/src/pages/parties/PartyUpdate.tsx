@@ -120,9 +120,10 @@ export function PartyUpdateAction({ update }: { update: Controller }) {
     }
   }
   const time = current?.finishedAt ? new Date(current.finishedAt) : null
+  const details = t('partyUpdate.details')
   const description = time
     ? current?.phase === 'cancelled' || current?.reason === 'empty'
-      ? t('partyUpdate.details')
+      ? details
       : t('partyUpdate.checked', {
           time: time.toLocaleString(
             i18n.language,
@@ -137,7 +138,7 @@ export function PartyUpdateAction({ update }: { update: Controller }) {
       {time && !busy && (
         <button
           aria-expanded={!update.hidden}
-          aria-label={t('partyUpdate.details')}
+          aria-label={description === details ? details : `${description} · ${details}`}
           className="party-update-time"
           onClick={update.hidden ? show : update.dismiss}
           title={time.toLocaleString(i18n.language)}

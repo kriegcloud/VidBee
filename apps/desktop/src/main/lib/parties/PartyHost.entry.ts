@@ -159,6 +159,7 @@ export interface PartyDesktop {
   };
   /** Runs work that no request waits for, with the application's logger. */
   readonly logging: Pick<ManagedRuntime.ManagedRuntime<never, never>, "runFork">;
+  /** The shared mapping queue works without an open library, except for reading a party's accounts at a start. */
   readonly mapQueue?: {
     readonly startUpdate?: PartyMapQueue["startUpdate"];
     readonly status: (input: Request<"MapQueue">) => Effect.Effect<MapQueueReading, PartyFailure>;
@@ -194,7 +195,7 @@ export interface PartyDesktop {
   readonly storage: StorageOwner;
   /** Find or make a smaller copy of a saved picture. */
   readonly tilePicture?: (input: TileRequest) => Effect.Effect<TilePicture, PartyFailure>;
-  /** The shared mapping queue works without an open library, except for reading a party's accounts at a start. */
+  /** Allow disabling new updates while keeping status and cancellation available. */
   readonly updatesEnabled?: () => boolean;
   readonly userData: string;
 }

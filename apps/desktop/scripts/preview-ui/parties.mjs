@@ -96,16 +96,19 @@ export function sampleParties(downloads) {
           return unsupported(tag)
         }
         // The sample is offline. Only describe its local files.
+        const total = profiles.filter(
+          (row) => row.owner.id === partyId && !row.updatesStopped
+        ).length
         const now = Date.now()
         const result = {
           partyId,
           updateId: query.requestId,
           phase: 'finished',
-          reason: null,
+          reason: total === 0 ? 'empty' : null,
           startedAt: now,
           finishedAt: now,
-          total: 1,
-          checked: 1,
+          total,
+          checked: total,
           added: 0,
           restored: 0,
           partial: 0,

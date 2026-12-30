@@ -41,6 +41,7 @@
 }
 .party-page button.party-post-badge {
   position: absolute;
+  min-block-size: 1.5rem;
   inset-block-start: 0.5rem;
   inset-inline-end: 0.5rem;
   display: inline-flex;

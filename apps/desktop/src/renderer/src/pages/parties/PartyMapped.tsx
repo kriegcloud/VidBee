@@ -1,7 +1,15 @@
 import * as HashSet from 'effect/HashSet'
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import {
+  Fragment,
+  type ReactNode,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   HealthPreview,
@@ -23,16 +31,29 @@ import {
   usePostStatusText
 } from './PartyPost'
 import { failureCode, type LoadedPages, type PartyAnswers, usePartyPages } from './PartyQueries'
-import { EmptyPartyView, OriginLabel, PartyError, PartyPageFooter } from './PartyUI'
+import { EmptyPartyView, OriginLabel, PartyError, PartyPageFooter, useReturnGuard } from './PartyUI'
+
+/** The place of a row when its post was opened. */
+interface PostPlace {
+  readonly title: string
+  /** The loaded posts in the order on screen. */
+  readonly order: readonly string[]
+  readonly total: number
+  readonly scroll: number
+  /** The distance from the top of the pane to the row. */
+  readonly offset: number
+}
 
 /**
  * Posts that another part of the app asks for, such as the result of an update.
  *
  * - `mappedId` opens the record of that post. Going back shows the list with the focus on its row.
+ * - `place` is where that row was, when the post was opened from its list.
  * - `ids` lists exactly these posts, whatever the filters say. An empty list shows none. Up to 1,000.
  */
 export interface PostTarget {
   readonly mappedId?: string
+  readonly place?: PostPlace
   readonly ids?: readonly string[]
   readonly update?: Request<'Mapped'>['update']
 }
@@ -46,6 +67,8 @@ interface Repeated {
   /** Why nothing was started. */
   readonly reason: 'repairQueued' | 'repairGone' | 'repairDone' | null
 }
+
+const topOf = (element: Element) => element.getBoundingClientRect().top
 
 const repeatRefused = ({ queued, unavailable }: HealthPreview): Repeated['reason'] => {
   if (queued > 0) {
@@ -124,10 +147,10 @@ export function PartyMapped({
   onStatus: (status?: PostStatus) => void
   /** Open the Library of one account, or of the present scope. `mappedId` is the post to come back to. */
   onLibrary?: (from: { accountId?: string; mappedId?: string }) => void
-  /** Posts to show instead of the filtered list. */
+  /** The open post, or posts to show instead of the filtered list. */
   target?: PostTarget
-  /** Called when the person leaves the post or the list of `target`, with what is left of it. */
-  onTarget?: (target?: PostTarget) => void
+  /** Called when the person opens a post, or leaves the post or the list of `target`, with what is left of it. */
+  onTarget: (target?: PostTarget) => void
   /** The saved files of the present scope. This is not the number of posts. */
   savedFiles?: number
   /** Open Download posts with choices made for one post. */
@@ -196,8 +219,9 @@ export function PartyMapped({
           ...(status ? { status } : {})
         })
   }
+  const listKey = JSON.stringify(query)
   const posts = usePartyPages(
-    JSON.stringify(query),
+    listKey,
     revision,
     async (cursor) =>
       (await partyClient())['Parties.Mapped']({
@@ -208,46 +232,99 @@ export function PartyMapped({
     true,
     keptPosts
   )
-  const targetId = target?.mappedId
-  const [open, setOpen] = useState(targetId)
-  useEffect(() => setOpen(targetId), [targetId])
+  const open = target?.mappedId
   const list = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLElement>(null)
-  const scrolled = useRef<number | undefined>(undefined)
-  const returnTo = useRef<string | undefined>(undefined)
+  const guard = useReturnGuard()
+  const returnTo = useRef<{ id: string; place?: PostPlace } | undefined>(undefined)
+  // The open post left this list in the meantime. `next` is the row that has the focus instead.
+  const [lost, setLost] = useState<{ listKey: string; title: string; next?: string }>()
+  const lostId = useId()
+  const lostNote = useRef<HTMLSpanElement>(null)
   const scroller = () => list.current?.closest('.party-page')?.parentElement
-  const openPost = (id: string) => {
-    scrolled.current = scroller()?.scrollTop
-    setOpen(id)
+  const postRows = () => [...(list.current?.querySelectorAll<HTMLElement>('[data-post]') ?? [])]
+  const openPost = (post: Post, row: HTMLElement) => {
+    const root = scroller()
+    returnTo.current = undefined
+    onTarget({
+      ...target,
+      mappedId: post.id,
+      place: {
+        title: post.post || t('parties.untitledPost'),
+        order: postRows().flatMap(({ dataset }) => dataset.post ?? []),
+        total: posts.data?.total ?? 0,
+        scroll: root?.scrollTop ?? 0,
+        offset: root ? topOf(row) - topOf(root) : 0
+      }
+    })
   }
   const closePost = () => {
-    returnTo.current = open
-    setOpen(undefined)
-    if (targetId !== undefined) {
-      onTarget?.(update ? { update } : ids ? { ids } : undefined)
-    }
+    returnTo.current = open === undefined ? undefined : { id: open, place: target?.place }
+    setLost(undefined)
+    guard.begin()
+    onTarget(update ? { update } : ids ? { ids } : undefined)
   }
-  // The list stays loaded behind a post, so its row, filters and position are still there. A list that has just been
-  // opened again takes no focus until its rows are current.
+  // The list stays loaded behind a post, but it can change there or be read again. Its row gets the
+  // focus once the rows are current, unless someone has gone on in the meantime.
   useLayoutEffect(() => {
-    const id = returnTo.current
-    if (id === undefined || open !== undefined || posts.loading || !(posts.data || posts.error)) {
+    const point = returnTo.current
+    if (!point || open !== undefined) {
+      return
+    }
+    if (!guard.mayContinue(posts.error)) {
+      returnTo.current = undefined
+      return
+    }
+    const { id: openId, place } = point
+    const order = place?.order ?? []
+    const rows = postRows()
+    const rowOf = (id?: string) => rows.find(({ dataset }) => dataset.post === id)
+    const row = rowOf(openId)
+    const current = !!posts.data && !(posts.loading || posts.stale)
+    // New posts can have pushed the row to a later page. Look one page past the old depth, or as far
+    // as the list grew, before it counts as gone.
+    const growth = row ? 0 : Math.max(1, (posts.data?.total ?? 0) - (place?.total ?? 0))
+    const unread = !!place && !!posts.data?.next && rows.length < order.length + growth
+    if (!current || (posts.error ? !row : unread)) {
+      if (document.activeElement === document.body) {
+        // The post is gone from the screen. Give the focus a visible home during the read.
+        heading.current?.focus({ preventScroll: true })
+        heading.current?.scrollIntoView({ block: 'nearest' })
+        if (!posts.error) {
+          guard.begin()
+        }
+      }
+      // After a failure the user decides when to read on.
+      if (current && !posts.error) {
+        posts.more()
+      }
+      return
+    }
+    const at = order.indexOf(openId)
+    // The one that took its place, else the one before it.
+    const near =
+      row ??
+      rowOf([...order.slice(at + 1), ...order.slice(0, at).reverse()].find((id) => rowOf(id)))
+    if (!row && place && !lost) {
+      // Show the explanation first, because it moves the rows below it.
+      setLost({ listKey, title: place.title, next: near?.dataset.post })
       return
     }
     returnTo.current = undefined
-    const row = [...(list.current?.querySelectorAll<HTMLElement>('[data-post]') ?? [])].find(
-      (node) => node.dataset.post === id
-    )
+    const control = near ?? heading.current
     const root = scroller()
-    const top = scrolled.current
-    scrolled.current = undefined
-    if (root && top !== undefined) {
-      root.scrollTop = top
-    }
-    const control = row ?? heading.current
     control?.focus({ preventScroll: true })
-    if (top === undefined) {
-      control?.scrollIntoView({ block: 'center' })
+    if (!(near && place && root)) {
+      control?.scrollIntoView({ block: near ? 'center' : 'nearest' })
+      return
+    }
+    root.scrollTop = place.scroll
+    // The explanation takes the place of a lost row.
+    root.scrollTop += topOf((!row && lostNote.current) || near) - topOf(root) - place.offset
+    const box = near.getBoundingClientRect()
+    const pane = root.getBoundingClientRect()
+    if (!row || box.bottom <= pane.top || box.top >= pane.bottom) {
+      near.scrollIntoView({ block: 'nearest' })
     }
   })
   const gone = ids && posts.data ? HashSet.size(HashSet.fromIterable(ids)) - posts.data.total : 0
@@ -261,12 +338,18 @@ export function PartyMapped({
       MutableHashMap.set(groups, key, [post])
     }
   }
+  const lostHere = lost?.listKey === listKey ? lost : undefined
+  const explanation = lostHere && (
+    <span id={lostId} ref={lostNote} role="status">
+      <bdi>{lostHere.title}</bdi> · {t('partyPostDetail.gone', { count: 1 })}
+    </span>
+  )
   return (
     <section aria-label={t('parties.mapped')} className="party-view-content">
       {open !== undefined && (
         <PartyPost
           accountId={frozen ? '' : accountId}
-          key={open}
+          key={`${listKey} ${open}`}
           mappedId={open}
           onBack={closePost}
           onLibrary={onLibrary && ((account) => onLibrary({ accountId: account, mappedId: open }))}
@@ -276,18 +359,18 @@ export function PartyMapped({
       )}
       <div hidden={open !== undefined} ref={list}>
         <div className="party-row party-filters party-post-filters">
-          {posts.data && (
-            <strong ref={heading} tabIndex={-1}>
-              {t('parties.mapped')} <span className="party-count">{posts.data.total}</span>
-            </strong>
-          )}
+          <strong ref={heading} tabIndex={-1}>
+            {t('parties.mapped')}{' '}
+            {posts.data && <span className="party-count">{posts.data.total}</span>}
+          </strong>
+          {!lostHere?.next && explanation}
           {frozen ? (
             <>
               <span>{t('partyPostDetail.results')}</span>
               {gone > 0 && (
                 <span className="party-muted">{t('partyPostDetail.gone', { count: gone })}</span>
               )}
-              <Button onClick={() => onTarget?.(undefined)} size="sm" variant="outline">
+              <Button onClick={() => onTarget(undefined)} size="sm" variant="outline">
                 {t('parties.showAllPosts')}
               </Button>
             </>
@@ -335,7 +418,17 @@ export function PartyMapped({
           </p>
         </div>
         <PartyError code={error} />
-        <PartyError code={posts.error} retry={posts.retry} />
+        <PartyError
+          code={posts.error}
+          retry={() => {
+            if (returnTo.current) {
+              // This button goes away. Keep the focus in place until the row is back.
+              heading.current?.focus()
+              guard.retry()
+            }
+            posts.retry()
+          }}
+        />
         {posts.data?.rows.length === 0 && (
           <EmptyPartyView
             action={
@@ -395,48 +488,52 @@ export function PartyMapped({
               </header>
               <ul inert={posts.stale}>
                 {group.map((post) => (
-                  <li className="party-post" key={post.id}>
-                    <div className="party-break">
-                      <Button
-                        className="party-post-open"
-                        data-post={post.id}
-                        onClick={() => openPost(post.id)}
-                        variant="link"
-                      >
-                        {post.post || t('parties.untitledPost')}
-                      </Button>
-                      {post.author && (
-                        <small>
-                          <bdi>{post.author}</bdi>
-                        </small>
-                      )}
-                      {post.link && (
-                        <small title={post.link.url ?? undefined}>
-                          {t('parties.originalSource', { source: linkText(post.link) })}
-                        </small>
-                      )}
-                    </div>
-                    <PartyPostStatus post={post} />
-                    <span className="party-muted">
-                      {repeated?.id === post.id && (
-                        <span ref={outcome} role="status" tabIndex={-1}>
-                          {repeated.reason
-                            ? t(`parties.${repeated.reason}`)
-                            : t('parties.filesQueued', { count: repeated.count })}
-                        </span>
-                      )}
-                      {post.standing === 'live' && (
-                        <PostRepair
-                          onPlan={(policy, trigger) => void plan(post, policy, trigger)}
-                          onRepeat={() => void recover(post.id)}
-                          post={post}
-                          recovering={recovering !== undefined}
-                          refused={repeated?.id === post.id && repeated.reason !== null}
-                        />
-                      )}
-                      <PartyPostCount post={post} />
-                    </span>
-                  </li>
+                  <Fragment key={post.id}>
+                    {lostHere?.next === post.id && <li className="party-notice">{explanation}</li>}
+                    <li className="party-post">
+                      <div className="party-break">
+                        <Button
+                          aria-describedby={lostHere?.next === post.id ? lostId : undefined}
+                          className="party-post-open"
+                          data-post={post.id}
+                          onClick={(event) => openPost(post, event.currentTarget)}
+                          variant="link"
+                        >
+                          {post.post || t('parties.untitledPost')}
+                        </Button>
+                        {post.author && (
+                          <small>
+                            <bdi>{post.author}</bdi>
+                          </small>
+                        )}
+                        {post.link && (
+                          <small title={post.link.url ?? undefined}>
+                            {t('parties.originalSource', { source: linkText(post.link) })}
+                          </small>
+                        )}
+                      </div>
+                      <PartyPostStatus post={post} />
+                      <span className="party-muted">
+                        {repeated?.id === post.id && (
+                          <span ref={outcome} role="status" tabIndex={-1}>
+                            {repeated.reason
+                              ? t(`parties.${repeated.reason}`)
+                              : t('parties.filesQueued', { count: repeated.count })}
+                          </span>
+                        )}
+                        {post.standing === 'live' && (
+                          <PostRepair
+                            onPlan={(policy, trigger) => void plan(post, policy, trigger)}
+                            onRepeat={() => void recover(post.id)}
+                            post={post}
+                            recovering={recovering !== undefined}
+                            refused={repeated?.id === post.id && repeated.reason !== null}
+                          />
+                        )}
+                        <PartyPostCount post={post} />
+                      </span>
+                    </li>
+                  </Fragment>
                 ))}
               </ul>
             </section>

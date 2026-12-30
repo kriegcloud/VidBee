@@ -7,6 +7,7 @@ import * as S from 'effect/Schema'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { candidates } from '../../src/main/lib/parties/PartyDownloadCandidates.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import { planUpdate, recordCoverage } from '../../src/main/lib/parties/PartyUpdateStore.js'
 import { PostDetail, requests } from '../../src/shared/Parties.model.js'
 
 const decodeDetail = S.decodeUnknownEffect(PostDetail)
@@ -228,6 +229,51 @@ it.effect('keeps a checked zero apart from an unfinished check of another accoun
     yield* f.app.evidence.refresh(1000, true)
     expect(yield* f.ids(zero)).toEqual([])
   })
+)
+
+it.effect(
+  'shows the same post count on every tile and in updates after a split within a party',
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const { job } = yield* planUpdate(f.app, 'p', 'split')
+      const coverage = recordCoverage(f.app, job, job.links)
+      yield* f.post('three', 3)
+      yield* f.file('one', 'three')
+      yield* f.file('two', 'three')
+      yield* f.db.exec("UPDATE observation SET account_id='t',state='attached' WHERE id='two'")
+      // A manually linked file from another party is not evidence for this post.
+      yield* f.file('theirs', 'three')
+      yield* f.db.exec("UPDATE observation SET account_id='o',state='attached' WHERE id='theirs'")
+      yield* f.db.exec("INSERT INTO party_item VALUES('p','theirs','by-hand')")
+      yield* f.db.advance()
+      yield* f.finish()
+      expect((yield* f.app.library.tile('p', 'theirs')).partialPost).toBeUndefined()
+      expect((yield* f.detail('three')).post).toMatchObject({ coverage: 'partial', saved: 2 })
+      expect(yield* coverage).toEqual({ missing: 0, partial: 1, unverified: 0 })
+      for (const id of ['one', 'two']) {
+        expect((yield* f.app.library.tile('p', id)).partialPost).toEqual({
+          id: 'three',
+          saved: 2,
+          expected: 3
+        })
+      }
+      yield* f.file('last', 'three')
+      yield* f.db.advance()
+      yield* f.finish()
+      expect((yield* f.app.directory.get('p')).partialPosts).toBeUndefined()
+      expect((yield* f.detail('three')).post).toMatchObject({ coverage: 'saved', saved: 3 })
+      expect(yield* coverage).toEqual({ missing: 0, partial: 0, unverified: 0 })
+      for (const id of ['one', 'two', 'last']) {
+        expect((yield* f.app.library.tile('p', id)).partialPost).toBeUndefined()
+      }
+      yield* f.db.exec("INSERT INTO health_probe VALUES('two','changed')")
+      expect(yield* coverage).toEqual({ missing: 0, partial: 0, unverified: 1 })
+      yield* f.db.exec('DELETE FROM health_probe')
+      yield* f.db.exec("UPDATE occurrence SET available=0 WHERE id='one'")
+      yield* f.db.advance()
+      expect(yield* coverage).toEqual({ missing: 0, partial: 1, unverified: 0 })
+    })
 )
 
 it.effect('extends the doubt to accounts that were joined or share the handle', () =>

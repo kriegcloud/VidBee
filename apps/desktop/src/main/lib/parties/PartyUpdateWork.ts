@@ -294,7 +294,7 @@ export const updateWork = (port: UpdatePort) => {
       if (batch.phase === "cancelled") return yield* fail("cancelled");
       if (batch.phase === "complete") {
         yield* port.sync;
-        if (batch.failed > 0 || batch.review > 0) job = { ...job, result: { ...job.result, reason: "downloads" } };
+        if (batch.review > 0) job = { ...job, result: { ...job.result, reason: "downloads" } };
         return yield* reconcile(job);
       }
       const pending = batch.pending + batch.active;
@@ -399,7 +399,11 @@ export const updateWork = (port: UpdatePort) => {
       queue.checkpointId === job.checkpoint;
     // A pause or a restart replaced the reason that the saving stage left behind, so ask its batches again.
     const batches = yield* Effect.forEach(job.batches, port.batch, { concurrency: 1 });
-    const unsaved = A.some(batches, (batch) => batch !== undefined && (batch.failed > 0 || batch.review > 0));
+    // A failed transfer can mean another post restored the file or the owner excluded it.
+    const unsaved =
+      A.some(batches, (batch) => (batch?.review ?? 0) > 0) ||
+      (A.some(batches, (batch) => (batch?.failed ?? 0) > 0) &&
+        (yield* read((app) => port.receipts(app, completed.job))).incomplete);
     return yield* save({
       ...completed.job,
       stage: "finished",
