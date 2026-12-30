@@ -230,6 +230,7 @@ const recordActions = () => {
     addToLibrary: note("add"),
     copyPath: note("copy"),
     openDefault: note("default player"),
+    saveTranscript: note("save"),
     openTranscript: note("transcript"),
     playInNewWindow: note("new window"),
     showInFolder: note("folder"),
@@ -1356,6 +1357,7 @@ describe("the menu of a video", () => {
       "Play",
       "Play in a new window",
       "Open transcript",
+      "Save .txt beside video",
       "Show in folder",
       "Open with the default player",
       "Copy path",
@@ -1374,6 +1376,7 @@ describe("the menu of a video", () => {
     await run("a", "Play in a new window");
     await run("a", "Transcribe");
     await run("b", "Open transcript");
+    await run("b", "Save .txt beside video");
     await run("a", "Add to VidBeep");
     await run("b", "Show in folder");
     await run("a", "Open with the default player");
@@ -1383,6 +1386,7 @@ describe("the menu of a video", () => {
       "new window a.mp4",
       "transcribe a.mp4",
       "transcript b.mp4",
+      "save b.mp4",
       "add a.mp4",
       "folder b.mp4",
       "default player a.mp4",

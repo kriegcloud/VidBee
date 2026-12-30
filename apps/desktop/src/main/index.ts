@@ -67,6 +67,11 @@ import { startClearVoice } from './lib/legacy/ClearVoice.driver'
 import { recordDesktopEvent, startDesktopEventLog } from './lib/legacy/DesktopEventLog.entry'
 import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
 import { resumeFailedGroups, startFailurePause } from './lib/legacy/FailurePause.driver'
+import {
+  captureVideo,
+  followLocalTranscript,
+  saveLocalTranscript
+} from './lib/legacy/LocalTranscript.driver'
 import { addVideoToLibrary, importableFiles, localVideos } from './lib/legacy/LocalVideos.driver'
 import { onlyFansRecovery } from './lib/legacy/OnlyFansRecovery.entry'
 import { makePartyDesktop } from './lib/legacy/PartyDesktop.driver'
@@ -198,7 +203,7 @@ interface DeepLinkData {
 }
 const pendingDeepLinkUrls: DeepLinkData[] = []
 const pendingOneClickDownloads: DeepLinkData[] = []
-const pendingMediaPaths: string[] = []
+const pendingMediaPaths: { path: string; video?: ReturnType<typeof captureVideo> }[] = []
 const pendingVideoWindows: VideoWindowOpen[] = []
 let pendingTranscriptId: string | null = null
 let pendingAuthContinue = false
@@ -693,8 +698,10 @@ const openVideoWindows = (requests: readonly VideoWindowOpen[]): void => {
 }
 
 /** Queue local media paths for the library. */
-const queueMediaImport = (paths: readonly string[]): void => {
-  pendingMediaPaths.push(...paths)
+const queueMediaImport = (paths: readonly string[], saveText = false): void => {
+  for (const path of paths) {
+    pendingMediaPaths.push({ path, video: saveText ? captureVideo(path) : undefined })
+  }
   void flushPendingMediaImports()
 }
 
@@ -713,7 +720,8 @@ const flushPendingMediaImports = async (): Promise<void> => {
   if (!(isRendererReady && isTaskQueueReady && pendingMediaPaths.length > 0)) {
     return
   }
-  const paths = pendingMediaPaths.splice(0, pendingMediaPaths.length)
+  const batch = pendingMediaPaths.splice(0, pendingMediaPaths.length)
+  const paths = batch.map(({ path }) => path)
   const window = getActiveMainWindow()
   if (window) {
     if (window.isMinimized()) {
@@ -727,6 +735,12 @@ const flushPendingMediaImports = async (): Promise<void> => {
   try {
     await startDesktopTaskQueue()
     const result = await importLocalMediaForTranscription(paths)
+    for (const item of result.imported) {
+      const video = batch.find((entry) => entry.path === item.path)?.video
+      if (video) {
+        followLocalTranscript({ downloadId: item.downloadId, video })
+      }
+    }
     recordDesktopEvent({
       kind: 'mediaOpened',
       taskIds: result.imported.slice(0, 20).map((item) => item.downloadId),
@@ -1389,11 +1403,12 @@ app.whenReady().then(async () => {
               ...localVideos,
               addToLibrary: addVideoToLibrary,
               open: videoWindows.open,
+              saveTranscript: saveLocalTranscript,
               showTranscript: (downloadId) => Effect.sync(() => showTranscript(downloadId)),
               transcribe: Effect.fnUntraced(function* (paths) {
                 const files = yield* importableFiles(paths)
                 openMainWindow()
-                queueMediaImport(files)
+                queueMediaImport(files, true)
               })
             })
           ),

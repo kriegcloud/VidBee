@@ -4134,6 +4134,9 @@
     "actions": {
       "play": "Reproducir",
       "playNewWindow": "Reproducir en una ventana nueva",
+      "saveTranscript": "Guardar .txt junto al vídeo",
+      "textSaved": "Archivo de transcripción listo",
+      "textFailed": "No se pudo guardar el archivo de texto. La transcripción sigue en VidBeep.",
       "openTranscript": "Abrir la transcripción",
       "showInFolder": "Mostrar en la carpeta",
       "openDefault": "Abrir con el reproductor predeterminado",

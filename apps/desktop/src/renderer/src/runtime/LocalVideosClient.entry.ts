@@ -35,6 +35,9 @@ export const localVideosClient = {
   /** Measure up to 32 videos. The answers keep the order of the request. */
   probe: (videos: ReadonlyArray<LocalVideoRevision>): Promise<ReadonlyArray<LocalVideoFacts>> =>
     withMountedClient((client) => client["LocalVideos.Probe"]({ videos })),
+  /** Save a copy beside the selected video. */
+  saveTranscript: (request: { readonly downloadId: string; readonly video: LocalVideoRevision }): Promise<string> =>
+    withMountedClient((client) => client["LocalVideos.SaveTranscript"](request)),
   /** Show the transcript of a download in the main window. */
   showTranscript: (downloadId: string): Promise<void> =>
     withMountedClient((client) => client["LocalVideos.ShowTranscript"]({ downloadId })),

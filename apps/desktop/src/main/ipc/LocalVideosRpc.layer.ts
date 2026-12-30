@@ -1,7 +1,7 @@
 import { LocalVideosRpcs } from "../../shared/LocalVideos.rpc.js";
 import type * as Effect from "effect/Effect";
 import type { DesktopOperationError } from "../../shared/DesktopOperation.errors.js";
-import type { LocalVideoAdded } from "../../shared/LocalVideos.model.js";
+import type { LocalVideoAdded, LocalVideoRevision } from "../../shared/LocalVideos.model.js";
 import type { VideoWindowOpen } from "../../shared/VideoWindow.model.js";
 import type { LocalVideosShape } from "../lib/LocalVideos.service.js";
 
@@ -24,6 +24,11 @@ export interface LocalVideosOperations extends LocalVideosShape {
   readonly addToLibrary: (path: string) => Effect.Effect<LocalVideoAdded, DesktopOperationError>;
   /** Show the videos in the last used video window or in a new one. */
   readonly open: (request: VideoWindowOpen) => Effect.Effect<void, DesktopOperationError>;
+  /** Save the current text next to the listed video. */
+  readonly saveTranscript: (request: {
+    readonly downloadId: string;
+    readonly video: LocalVideoRevision;
+  }) => Effect.Effect<string, DesktopOperationError>;
   /** Show the transcript of a download in the main window. */
   readonly showTranscript: (downloadId: string) => Effect.Effect<void, DesktopOperationError>;
   /** Import files for transcription and show the main window, as dropping them there does. */
@@ -53,6 +58,7 @@ export const localVideosHandlers = (operations: LocalVideosOperations) =>
       "LocalVideos.Open": (request) => operations.open(request),
       "LocalVideos.AddToLibrary": ({ path }) => operations.addToLibrary(path),
       "LocalVideos.Transcribe": ({ paths }) => operations.transcribe(paths),
+      "LocalVideos.SaveTranscript": (request) => operations.saveTranscript(request),
       "LocalVideos.ShowTranscript": ({ downloadId }) => operations.showTranscript(downloadId),
     })
   );

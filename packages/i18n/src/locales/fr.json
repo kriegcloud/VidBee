@@ -4134,6 +4134,9 @@
     "actions": {
       "play": "Lire",
       "playNewWindow": "Lire dans une nouvelle fenêtre",
+      "saveTranscript": "Enregistrer le .txt à côté de la vidéo",
+      "textSaved": "Fichier de transcription prêt",
+      "textFailed": "Impossible d’enregistrer le fichier texte. La transcription reste dans VidBeep.",
       "openTranscript": "Ouvrir la transcription",
       "showInFolder": "Afficher dans le dossier",
       "openDefault": "Ouvrir avec le lecteur par défaut",

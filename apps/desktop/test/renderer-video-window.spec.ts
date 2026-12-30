@@ -89,6 +89,7 @@ const makeClient = () => ({
   probe: vi.fn(
     async (videos: ReadonlyArray<LocalVideoRevision>): Promise<ReadonlyArray<LocalVideoFacts>> => videos.map(measure)
   ),
+  saveTranscript: vi.fn(async (_request: { downloadId: string; video: LocalVideoRevision }) => "/clips/a (2).txt"),
   showTranscript: vi.fn(async (_downloadId: string) => undefined),
   transcribe: vi.fn(async (_paths: ReadonlyArray<string>) => undefined),
   trash: vi.fn(async (videos: ReadonlyArray<LocalVideoRevision>): Promise<LocalVideosTrashed> => {
@@ -1311,6 +1312,23 @@ describe("the page of a video window", () => {
       expect(client.addToLibrary.mock.calls).toEqual([[pathOf("a")]]);
       expect(video("a").library).toEqual({ downloadId: "new-id", transcript: false });
       await expectNotices("Added to VidBeep");
+    });
+
+    it("saves an existing transcript and reveals the returned numbered copy without starting a job", async () => {
+      disk = [clip("a", { library: { downloadId: "id", transcript: true } })];
+      await openPage(null);
+      const one = video("a");
+      expect(client.saveTranscript).not.toHaveBeenCalled();
+      await run(() => galleryNow().actions.saveTranscript(one));
+      expect(client.saveTranscript.mock.calls).toEqual([
+        [{ downloadId: "id", video: { path: one.path, size: one.size, mtimeMs: one.mtimeMs } }],
+      ]);
+      expect(client.transcribe).not.toHaveBeenCalled();
+      await expectNotices("Transcript file ready/clips/a (2).txtShow in folder");
+      const reveal = document.querySelector<HTMLButtonElement>("[data-sonner-toast] [data-action]");
+      if (!reveal) throw new Error("Missing reveal action");
+      await run(() => reveal.click());
+      expect(files.openFileLocation.mock.calls).toEqual([["/clips/a (2).txt"]]);
     });
 
     it("uses the files, the main window and the clipboard as asked", async () => {
