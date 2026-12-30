@@ -1320,18 +1320,20 @@ const lose = async (...names) => {
 it('adds no second copy when a lost file comes back at another of its places', async () => {
   const former = await lose('one/a.jpg', 'two/a.jpg')
   const [one, two] = former.map(({ path }) => path)
-  const run = (bytes) => {
+  const run = async (bytes) => {
     const decide = async () => {
       writeFileSync(two, bytes)
       return { decisions: [{ outcome: 'restored', former }], missing: [] }
     }
-    return attempt(makeHost({ decide }), gallery({ 'x.jpg': 'back' })).done
+    const host = makeHost({ decide })
+    const result = await attempt(host, gallery({ 'x.jpg': 'back' })).done
+    return { ...result, outcomes: outcomes(host) }
   }
-  expect((await run('back')).output.filePath).toBe(two)
+  expect(await run('back')).toMatchObject({ output: { filePath: two }, outcomes: ['copy'] })
   expect(existsSync(one)).toBe(false)
   // A file with other bytes is not the lost one. It stays, and the free place is right.
   rmSync(join(dest, '.vidbee'), { recursive: true })
-  expect((await run('theirs')).output.filePath).toBe(one)
+  expect(await run('theirs')).toMatchObject({ output: { filePath: one }, outcomes: ['restored'] })
   expect(readFileSync(two, 'utf8')).toBe('theirs')
 })
 

@@ -1444,7 +1444,7 @@ class StagedRun {
           to,
           root,
           reused,
-          outcome: reused && outcome === 'new' ? 'copy' : outcome,
+          outcome: reused ? 'copy' : outcome,
           sha: (original ?? file).sha,
           size: (original ?? file).size,
           ...(file.metadata === undefined ? {} : { metadata: file.metadata })
