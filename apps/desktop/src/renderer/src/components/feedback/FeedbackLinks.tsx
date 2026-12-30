@@ -42,6 +42,8 @@ export const useAppInfo = (): AppInfo => {
     () => ({
       ...appInfo,
       diagnostics: {
+        commit: import.meta.env?.VITE_BUILD_COMMIT,
+        captureVersion: import.meta.env?.VITE_CAPTURE_VERSION,
         platform: window.electron?.process?.platform,
         electronVersion: window.electron?.process?.versions?.electron,
         chromiumVersion: window.electron?.process?.versions?.chrome,

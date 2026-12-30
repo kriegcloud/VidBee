@@ -55,6 +55,7 @@ const idleQueue: TaskQueueShape = {
   subscribe: unexpected,
   cancel: unexpected,
   findDuplicateDownload: unexpected,
+  getRecentAttempts: unexpected,
   getTaskLog: unexpected,
   hasTask: unexpected,
   importCompleted: unexpected,

@@ -576,6 +576,14 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     createdAt: S.Finite.pipe(RpcOptional),
     downloadedAt: S.Unknown.pipe(S.mutableKey),
     downloadPath: ObservedValue.pipe(RpcOptional),
+    // Only the detail read of a failed download sets the fields below.
+    attemptId: S.String.pipe(RpcOptional),
+    attempt: S.Finite.pipe(RpcOptional),
+    maxAttempts: S.Finite.pipe(RpcOptional),
+    errorCategory: Q.ErrorCategory.pipe(RpcOptional),
+    statusReason: S.String.pipe(RpcOptional),
+    mediaId: S.String.pipe(RpcOptional),
+    previousAttempts: S.String.pipe(RpcOptional),
   }).pipe(annotateHistoryItem)
 ) {
   static writeCodec(schema: HistoryWriteFields): HistoryWriteCodec {
@@ -584,9 +592,18 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
 }
 
 const makeHistoryWriteFields = () =>
-  // Exact files are only read back, so the write input keeps its frozen fields.
+  // Exact files and failure details are only read back, so the write input keeps its frozen fields.
   DownloadHistoryItem.mapFields((fields) => ({
-    ...Struct.omit(fields, ["memberPaths"]),
+    ...Struct.omit(fields, [
+      "memberPaths",
+      "attemptId",
+      "attempt",
+      "maxAttempts",
+      "errorCategory",
+      "statusReason",
+      "mediaId",
+      "previousAttempts",
+    ]),
     url: S.String.pipe(S.mutableKey),
     taskKind: Q.TaskKind.pipe(RpcOptional),
   }));

@@ -28,7 +28,7 @@ import { isPidAlive, readPidStartTime } from '../process/pid-start-time.js'
 import { killProcessTree } from '../process/kill-process-tree.js'
 import type { SourceAdmission } from '../source-admission.js'
 import type { TaskQueueEvent,TaskQueueListener } from '../events/index.js'
-import type { RetryRequest,Task,TaskKind,TaskStatus,TaskInput,TaskOutput,TaskPriority,TaskProgress,ClassifiedError } from '../types.js'
+import type { AttemptSummary,RetryRequest,Task,TaskKind,TaskStatus,TaskInput,TaskOutput,TaskPriority,TaskProgress,ClassifiedError } from '../types.js'
 export interface TaskQueueAPIOptions {
   admission?: SourceAdmission
   persist: PersistAdapter
@@ -145,7 +145,7 @@ export class TaskQueueAPI {
   const host=(original:unknown)=>HostFailure.make({original,legacyMessage:String(original)})
   const call=<A>(fn:()=>PromiseLike<A>)=>Effect.tryPromise({try:fn,catch:host})
   const persist=TaskPersistence.of({
-   hasTask:id=>call(()=>opts.persist.hasTask(id)),insertTask:task=>call(()=>opts.persist.insertTask(task)),upsertTask:input=>call(()=>opts.persist.upsertTask(input)),upsertTasks:inputs=>call(()=>opts.persist.upsertTasks(inputs)),upsertProgress:(id,p)=>call(()=>opts.persist.upsertProgress(id,p)),deleteTask:id=>call(()=>opts.persist.deleteTask(id)),insertAttempt:input=>call(()=>opts.persist.insertAttempt(input)),closeAttempt:input=>call(()=>opts.persist.closeAttempt(input)),appendJournal:input=>call(()=>opts.persist.appendJournal(input)),findOpenSpawns:call(()=>opts.persist.findOpenSpawns()),latestJournalSeq:opts.persist.latestJournalSeq===undefined?Effect.succeed(0):Effect.try({try:()=>opts.persist.latestJournalSeq!(),catch:host}),markJournalReconciled:seq=>opts.persist.markJournalReconciled===undefined?Effect.void:Effect.try({try:()=>opts.persist.markJournalReconciled!(seq),catch:host}),loadAllTasks:call(()=>opts.persist.loadAllTasks()),loadLatestAttempt:id=>call(()=>opts.persist.loadLatestAttempt(id)),maintenance:opts.persist.maintenance===undefined?Effect.void:call(()=>opts.persist.maintenance!()),close:opts.persist.close===undefined?Effect.void:call(()=>Promise.resolve(opts.persist.close!())),
+   hasTask:id=>call(()=>opts.persist.hasTask(id)),insertTask:task=>call(()=>opts.persist.insertTask(task)),upsertTask:input=>call(()=>opts.persist.upsertTask(input)),upsertTasks:inputs=>call(()=>opts.persist.upsertTasks(inputs)),upsertProgress:(id,p)=>call(()=>opts.persist.upsertProgress(id,p)),deleteTask:id=>call(()=>opts.persist.deleteTask(id)),insertAttempt:input=>call(()=>opts.persist.insertAttempt(input)),closeAttempt:input=>call(()=>opts.persist.closeAttempt(input)),appendJournal:input=>call(()=>opts.persist.appendJournal(input)),findOpenSpawns:call(()=>opts.persist.findOpenSpawns()),latestJournalSeq:opts.persist.latestJournalSeq===undefined?Effect.succeed(0):Effect.try({try:()=>opts.persist.latestJournalSeq!(),catch:host}),markJournalReconciled:seq=>opts.persist.markJournalReconciled===undefined?Effect.void:Effect.try({try:()=>opts.persist.markJournalReconciled!(seq),catch:host}),loadAllTasks:call(()=>opts.persist.loadAllTasks()),loadLatestAttempt:id=>call(()=>opts.persist.loadLatestAttempt(id)),loadRecentAttempts:(id,limit)=>opts.persist.loadRecentAttempts===undefined?Effect.succeed([]):call(()=>opts.persist.loadRecentAttempts!(id,limit)),maintenance:opts.persist.maintenance===undefined?Effect.void:call(()=>opts.persist.maintenance!()),close:opts.persist.close===undefined?Effect.void:call(()=>Promise.resolve(opts.persist.close!())),
   })
   let execute:<A,E>(effect:Effect.Effect<A,E>)=>A=()=>{throw new Error('Queue runtime is not initialized')}
   let fork:(effect:Effect.Effect<void>)=>void=()=>{throw new Error('Queue runtime is not initialized')}
@@ -192,6 +192,7 @@ export class TaskQueueAPI {
   return this.sync(this.service.list(opts))
  }
  getTaskLog(id:string):Promise<string|null> { return this.promise(this.service.getTaskLog(id)) }
+ getRecentAttempts(id:string,limit:number):Promise<AttemptSummary[]> { return this.promise(this.service.getRecentAttempts(id,limit)) }
  cancel(id:string,reason="user"):Promise<void> { return this.promise(this.service.cancel(id,reason)) }
  pause(id:string,reason="user"):Promise<void> { return this.promise(this.service.pause(id,reason)) }
  resume(id:string,options?:TaskInput["options"]):Promise<void> { return this.promise(this.service.resume(id,options)) }

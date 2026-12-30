@@ -11,7 +11,7 @@
  *   - pid + pidStartedAt are written synchronously inside `recordSpawn`; no
  *     throttling allowed.
  */
-import type { AttemptRow, ProcessJournalOp, ProcessJournalRow, Task, TaskProgress } from '../types.js'
+import type { AttemptRow, AttemptSummary, ProcessJournalOp, ProcessJournalRow, Task, TaskProgress } from '../types.js'
 
 export interface PersistTransitionInput {
   task: Task
@@ -86,6 +86,8 @@ export interface PersistAdapter {
   loadAllTasks(): Promise<Task[]>
   /** Restore the latest attempt row per task on startup. */
   loadLatestAttempt(taskId: string): Promise<AttemptRow | null>
+  /** Latest attempts, newest first, without their output. Optional: without it a host reports none. */
+  loadRecentAttempts?(taskId: string, limit: number): Promise<AttemptSummary[]>
   /**
    * Periodic maintenance: WAL checkpoint + journal aging. Optional —
    * memory impl is a no-op.

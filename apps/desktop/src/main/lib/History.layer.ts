@@ -1,14 +1,16 @@
 import { isLibraryTaskKind, isMediaTaskKind } from "@vidbee/task-queue/types";
 import * as A from "effect/Array";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HashSet from "effect/HashSet";
 import * as Layer from "effect/Layer";
+import * as O from "effect/Option";
 import * as Order from "effect/Order";
 import * as P from "effect/Predicate";
 import * as Str from "effect/String";
 import { DownloadProjection } from "./DownloadProjection.service.js";
 import { History } from "./History.service.js";
-import type { Task } from "@vidbee/task-queue/Task.model";
+import type { AttemptSummary, Task } from "@vidbee/task-queue/Task.model";
 import type { DownloadHistoryItem } from "../../shared/Downloads.model.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
@@ -20,6 +22,7 @@ import type { MainFailure } from "./MainFailure.errors.js";
  */
 export interface HistoryQueue {
   readonly get: (id: string) => Effect.Effect<Task | undefined, MainFailure>;
+  readonly getRecentAttempts: (id: string, limit: number) => Effect.Effect<ReadonlyArray<AttemptSummary>, MainFailure>;
   readonly getTaskLog: (id: string) => Effect.Effect<string | undefined, MainFailure>;
   readonly list: (query: {
     readonly limit: number;
@@ -45,6 +48,26 @@ export interface HistoryHost {
 }
 
 const terminal = HashSet.fromIterable<Task["status"]>(["completed", "failed", "cancelled"]);
+const previousAttemptLimit = 5;
+const formatTime = (at: number) => O.match(DateTime.make(at), { onNone: () => "unknown", onSome: DateTime.formatIso });
+// Storage has no status column. A pause and a cancellation both record `cancelled-by-user`.
+const attemptStatus = ({ endedAt, errorCategory }: AttemptSummary) => {
+  if (endedAt === null) return "unfinished";
+  if (errorCategory === null) return "finished";
+  return errorCategory === "cancelled-by-user" ? "stopped" : "failed";
+};
+const formatAttempt = (attempt: AttemptSummary) =>
+  A.join(
+    [
+      `#${attempt.attemptNumber}`,
+      Str.slice(0, 64)(attempt.id),
+      attemptStatus(attempt),
+      ...(attempt.errorCategory === null ? [] : [`category=${attempt.errorCategory}`]),
+      `started=${formatTime(attempt.startedAt)}`,
+      ...(attempt.endedAt === null ? [] : [`ended=${formatTime(attempt.endedAt)}`]),
+    ],
+    " "
+  );
 
 /**
  * Constructs the shared history algorithm over the caller's projected observation.
@@ -111,7 +134,7 @@ export const makeHistory = <
           host.warn("history-manager: failed to delete transcripts", { id, error: error.original })
         )
       );
-  const detail = Effect.fnUntraced(function* (queue: HistoryQueue, id: string) {
+  const readDetail = Effect.fnUntraced(function* (queue: HistoryQueue, id: string) {
     const row = yield* queue.get(id);
     const present = Boolean(row);
     if (!P.isNotNullish(row) || !present || !HashSet.has(terminal, row.status)) return undefined;
@@ -119,7 +142,31 @@ export const makeHistory = <
     // Exact files stay out of the list read, which must remain small, and load with one item.
     const memberPaths = row.output?.memberPaths;
     if (item !== undefined && memberPaths !== undefined) Object.assign(item, { memberPaths: [...memberPaths] });
-    return item;
+    return item === undefined ? undefined : { item, row };
+  });
+  const detail = (queue: HistoryQueue, id: string) => Effect.map(readDetail(queue, id), (found) => found?.item);
+  const failureDetail = Effect.fnUntraced(function* (queue: HistoryQueue, row: Task) {
+    // The error and its log must still load when the attempt summaries cannot.
+    const recent = yield* queue
+      .getRecentAttempts(row.id, previousAttemptLimit + 1)
+      .pipe(
+        Effect.catch((error) =>
+          host
+            .warn("history-manager: failed to read download attempts", { id: row.id, error: error.original })
+            .pipe(Effect.as(A.empty<AttemptSummary>()))
+        )
+      );
+    const [latest, ...previous] = recent;
+    const mediaId = row.input.options?.onlyFansMediaId;
+    return {
+      attempt: row.attempt,
+      maxAttempts: row.maxAttempts,
+      ...(latest === undefined ? {} : { attemptId: latest.id }),
+      ...(row.lastError === null ? {} : { errorCategory: row.lastError.category }),
+      ...(row.statusReason === null ? {} : { statusReason: row.statusReason }),
+      ...(P.isString(mediaId) ? { mediaId } : {}),
+      ...(previous.length === 0 ? {} : { previousAttempts: A.join(A.map(previous, formatAttempt), "\n") }),
+    };
   });
   const unique = (ids: ReadonlyArray<string>) => {
     let seen = HashSet.empty<string>();
@@ -185,11 +232,15 @@ export const makeHistory = <
     getHistory: getHistory(),
     getHistoryById: Effect.fnUntraced(function* (id: string) {
       const queue = yield* host.queue;
-      const item = yield* detail(queue, id);
-      if (item !== undefined) {
-        const log = yield* queue.getTaskLog(id);
-        const hasLog = Boolean(log);
-        if (hasLog) Object.assign(item, { ytDlpLog: log });
+      const found = yield* readDetail(queue, id);
+      if (found === undefined) return undefined;
+      const { item, row } = found;
+      const log = yield* queue.getTaskLog(id);
+      const hasLog = Boolean(log);
+      if (hasLog) Object.assign(item, { ytDlpLog: log });
+      if (row.status === "failed") {
+        const evidence = yield* failureDetail(queue, row);
+        Object.assign(item, evidence);
       }
       return item;
     }),

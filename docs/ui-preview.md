@@ -63,7 +63,24 @@ galleries follow the renderer’s existing revision checks. **Live → Recent ch
 and transcripts** lists up to ten titles and statuses per group on demand.
 Conversation messages and transcript bodies stay out of the preview. The
 regular Chat workspace still uses the preview host. Download and feed links
-show only the site origin.
+show only the site origin. Home disables copying these links and hides Open in
+Browser. On failed downloads, use **View diagnostics → Copy diagnostics** to copy the
+redacted history error and task details. Live history omits raw downloader
+output. **Troubleshoot** sends the report to the agent in Desktop only.
+
+In Desktop, **View diagnostics** shows the saved failure even if the downloader
+never started. Expand **Technical details** for the task, stage and recorded
+category. Older entries can have a generic category that differs from the
+failure detected in the message. Capture events, prior attempts and mapping
+details appear when available. **Copy diagnostics** and **Troubleshoot** use
+the same redacted text. **Export JSON** writes the structured version. The
+panel shows all available redacted output. The shared report includes up to
+8,000 characters from its end. Review task and media IDs before sharing.
+
+Select several failed downloads and open their context menu to copy or
+diagnose them together. When multiple failure groups can be retried, each
+group has its own retry action. The existing retry action covers the entire
+eligible selection.
 
 Use this only on a trusted workstation. Private titles and images can appear
 in the browser, annotations and screenshots. Do not share or tunnel this

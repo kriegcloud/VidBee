@@ -389,6 +389,7 @@ export const legacyPersistence = (persistence: Layer.Layer<TaskPersistence>) => 
         markJournalReconciled: p.markJournalReconciled,
         loadAllTasks: delayed(p.loadAllTasks),
         loadLatestAttempt: (id) => delayed(p.loadLatestAttempt(id)),
+        loadRecentAttempts: p.loadRecentAttempts,
         maintenance: delayed(p.maintenance),
         close: delayed(p.close)
       })

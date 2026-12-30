@@ -4385,13 +4385,9 @@ if (
     await flush(() => storedLogReply.resolve({ ...historyRow(storedLogRow), ytDlpLog: storedLog }))
     assert(logSheet.textContent.includes(storedLog))
     const logReads = hydrationIds.filter((id) => id === storedLogRow)
-    if (selectedApp) {
-      // Pinned change 2026-12-25 (fix/ui-qa-home): the log belongs to the end of the run, so the
-      // end time in the finished record reads it once more.
-      assert.equal(logReads.length, 5)
-      logReads.pop()
-    }
-    record('file-observation', 'persisted-row-log', logReads, storedLog)
+    // StrictMode and the sheet now share the pending request for the same failed run.
+    assert.equal(logReads.length, selectedApp ? 3 : 4)
+    record('file-observation', 'persisted-row-log', [...new Set(logReads)], storedLog)
 
     record(
       'selected-traffic',

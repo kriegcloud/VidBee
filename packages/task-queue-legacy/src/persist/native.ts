@@ -21,6 +21,7 @@ export class NativePersistAdapter implements PersistAdapter {
   markJournalReconciled(seq:number) { this.run(this.service.markJournalReconciled(seq)) }
   async loadAllTasks() { return this.run(this.service.loadAllTasks) }
   async loadLatestAttempt(id:string) { return this.run(this.service.loadLatestAttempt(id)) }
+  async loadRecentAttempts(id:string,limit:number) { return this.run(this.service.loadRecentAttempts(id,limit)) }
   async maintenance() { this.run(this.service.maintenance) }
   close():void { this.run(this.service.close) }
 }

@@ -1,4 +1,5 @@
 import { Button } from '@renderer/components/ui/button'
+import { ContextMenuItem } from '@renderer/components/ui/context-menu'
 import { ipcServices } from '@renderer/lib/ipc'
 import { logger } from '@renderer/lib/logger'
 import { AGENT_WORKSPACE_ID } from '@shared/agent-chat'
@@ -12,7 +13,15 @@ import { AI_CHAT_PROMPT_ID } from '../../../../compatibility/shared/ai-prompts'
 import { runDownloadTroubleshoot } from './AiTroubleshoot.program'
 
 /** Open a dedicated diagnostic conversation and durably send one task-specific request. */
-export function DownloadTroubleshootButton({ taskId }: { taskId: string }) {
+export function DownloadTroubleshootButton({
+  taskId,
+  report,
+  grouped = false
+}: {
+  taskId: string
+  report?: string | (() => Promise<string>)
+  grouped?: boolean
+}) {
   const { t, i18n } = useTranslation()
   const navigate = useNavigate()
   const pending = useRef(false)
@@ -28,7 +37,10 @@ export function DownloadTroubleshootButton({ taskId }: { taskId: string }) {
     try {
       await Effect.runPromise(
         runDownloadTroubleshoot({
-          diagnoseText: t('download.troubleshootPrompt', { taskId }),
+          diagnoseText: grouped
+            ? t('download.diagnostics.prompt')
+            : t('download.troubleshootPrompt', { taskId }),
+          report: typeof report === 'function' ? await report() : report,
           uiLanguage: i18n.language,
           workspaceDownloadId: AGENT_WORKSPACE_ID,
           chatPromptId: AI_CHAT_PROMPT_ID,
@@ -58,6 +70,14 @@ export function DownloadTroubleshootButton({ taskId }: { taskId: string }) {
     }
   }
 
+  if (grouped) {
+    return (
+      <ContextMenuItem disabled={busy} onSelect={() => void troubleshoot()}>
+        <Sparkles className="size-4" />
+        {t('download.diagnostics.selected')}
+      </ContextMenuItem>
+    )
+  }
   return (
     <Button
       className="h-6 gap-1 px-1.5 text-[10px] [&_svg]:size-3"

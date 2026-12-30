@@ -1,4 +1,5 @@
 import * as S from "effect/Schema";
+import { CaptureFailureCode } from "./CaptureDiagnostics.model.js";
 
 export class CaptureUnavailable extends S.TaggedError<CaptureUnavailable, { readonly brand: unique symbol }>(
   "@vidbee/browser-capture/CaptureUnavailable"
@@ -22,7 +23,12 @@ export class PlaybackFailure extends S.TaggedError<PlaybackFailure, { readonly b
 
 export class ProfileUnavailable extends S.TaggedError<ProfileUnavailable, { readonly brand: unique symbol }>(
   "@vidbee/browser-capture/ProfileUnavailable"
-)("ProfileUnavailable", { operation: S.String, legacyMessage: S.String, cause: S.optional(S.Defect()) }) {}
+)("ProfileUnavailable", {
+  operation: S.String,
+  legacyMessage: S.String,
+  code: S.optional(CaptureFailureCode),
+  cause: S.optional(S.Defect()),
+}) {}
 
 export class ProfileBusy extends S.TaggedError<ProfileBusy, { readonly brand: unique symbol }>(
   "@vidbee/browser-capture/ProfileBusy"
@@ -34,7 +40,12 @@ export class ProfileIdentityMismatch extends S.TaggedError<ProfileIdentityMismat
 
 export class MediaUnavailable extends S.TaggedError<MediaUnavailable, { readonly brand: unique symbol }>(
   "@vidbee/browser-capture/MediaUnavailable"
-)("MediaUnavailable", { operation: S.String, legacyMessage: S.String, cause: S.optional(S.Defect()) }) {}
+)("MediaUnavailable", {
+  operation: S.String,
+  legacyMessage: S.String,
+  code: S.optional(CaptureFailureCode),
+  cause: S.optional(S.Defect()),
+}) {}
 
 /** The site asked to slow down and the bounded in-attempt waits were exhausted. */
 export class SiteRateLimited extends S.TaggedError<SiteRateLimited, { readonly brand: unique symbol }>(
@@ -63,7 +74,12 @@ export const notMappedMessage = "Map this available media before downloading.";
 
 export class MediaTransferFailure extends S.TaggedError<MediaTransferFailure, { readonly brand: unique symbol }>(
   "@vidbee/browser-capture/MediaTransferFailure"
-)("MediaTransferFailure", { operation: S.String, legacyMessage: S.String, cause: S.optional(S.Defect()) }) {}
+)("MediaTransferFailure", {
+  operation: S.String,
+  legacyMessage: S.String,
+  code: S.optional(CaptureFailureCode),
+  cause: S.optional(S.Defect()),
+}) {}
 
 export class BoundaryDecodeError extends S.TaggedError<BoundaryDecodeError, { readonly brand: unique symbol }>(
   "@vidbee/browser-capture/BoundaryDecodeError"

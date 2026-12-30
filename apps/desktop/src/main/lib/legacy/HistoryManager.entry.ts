@@ -41,6 +41,8 @@ const queueView = (queue: ReturnType<typeof getDesktopTaskQueue>) => ({
     tryHost('history.getTaskLog', () => queue.getTaskLog(id)).pipe(
       Effect.map((log) => log ?? undefined)
     ),
+  getRecentAttempts: (id: string, limit: number) =>
+    tryHost('history.getRecentAttempts', () => queue.getRecentAttempts(id, limit)),
   removeFromHistory: (id: string) =>
     tryHost('history.removeFromHistory', () => queue.removeFromHistory(id))
 })

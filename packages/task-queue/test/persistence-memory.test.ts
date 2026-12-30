@@ -39,4 +39,34 @@ layer(layerMemory, { buildPerTest: true })((it) => {
       expect(rows[0]?.status).toBe("queued");
     })
   );
+  it.effect("memory reads the latest attempts first, without their output", () =>
+    Effect.gen(function* () {
+      const p = yield* TaskPersistence;
+      for (const n of [1, 2, 3])
+        yield* p.insertAttempt({
+          taskId: "parent",
+          attemptId: `a${n}`,
+          pid: 7,
+          pidStartedAt: 1,
+          startedAt: n,
+          rawArgsHash: "h",
+        });
+      yield* p.closeAttempt({
+        taskId: "parent",
+        attemptId: "a2",
+        endedAt: 20,
+        exitCode: 1,
+        errorCategory: "network-transient",
+        stdoutTail: null,
+        stderrTail: "/private/raw log",
+      });
+      const recentAttempts = yield* p.loadRecentAttempts("parent", 2);
+      expect(recentAttempts).toEqual([
+        { id: "a3", attemptNumber: 3, startedAt: 3, endedAt: null, exitCode: null, errorCategory: null },
+        { id: "a2", attemptNumber: 2, startedAt: 2, endedAt: 20, exitCode: 1, errorCategory: "network-transient" },
+      ]);
+      const absentAttempts = yield* p.loadRecentAttempts("absent", 2);
+      expect(absentAttempts).toEqual([]);
+    })
+  );
 });

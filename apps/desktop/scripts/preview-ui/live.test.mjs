@@ -2,6 +2,14 @@ import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { assert, it } from '@effect/vitest'
+import {
+  downloadFailureReport,
+  failureSnapshot,
+  groupedFailureReport,
+  groupFailures,
+  snapshotFromRead,
+  stableSource
+} from '@vidbee/ui/lib/feedback-diagnostics'
 import { liveLibrary, liveMiddleware } from './live.mjs'
 
 const clip = join(import.meta.dirname, 'clips', 'sample-0.webm')
@@ -136,4 +144,128 @@ it('projects only read-only queue, feed and activity fields and ignores arbitrar
     'list_agent_threads',
     'list_transcripts'
   ])
+})
+
+it('retains a browser failure without disclosing private links, commands or credentials', async () => {
+  const message = 'page.goto: Target page, context or browser has been closed'
+  const library = liveLibrary('http://ui.localhost', async () => ({
+    items: [
+      {
+        ...item,
+        status: 'error',
+        taskKind: 'social-media',
+        attempt: 3,
+        errorCategory: 'auth-required',
+        error: `${message}\nhttps://example.invalid/private\nCookie: private`
+      }
+    ],
+    nextOffset: null
+  }))
+  const { items } = await library.read('history', { offset: 0 })
+  assert.notInclude(JSON.stringify(items), 'private')
+  const report = downloadFailureReport(items[0], '')
+  assert.include(report, message)
+  assert.include(report, 'stage: browser navigation')
+  assert.include(report, 'attempt: 3')
+  assert.include(report, 'category: auth-required')
+  assert.include(report, 'taskId: item')
+  assert.include(report, 'kind: social-media')
+  assert.include(report, 'site: example.invalid')
+  assert.include(report, 'No downloader output recorded')
+})
+
+it('keeps the redacted tail of long logs and the task classification', () => {
+  const report = downloadFailureReport(
+    { ...item, status: 'error', errorCategory: 'auth-required', attempt: 3 },
+    `${'x'.repeat(9000)}\nAuthorization: private\nlast line`
+  )
+  assert.include(report, 'category: auth-required')
+  assert.include(report, 'attempt: 3')
+  assert.include(report, 'last line')
+  assert.notInclude(report, 'private')
+  assert.isBelow(report.length, 8500)
+})
+
+it('groups matching browser failures, preserves distinct causes and excludes completed items', () => {
+  const error = 'page.goto: Target page, context or browser has been closed'
+  const rows = [
+    {
+      ...item,
+      status: 'error',
+      error,
+      id: 'onlyfans_creator.name_123_abc',
+      errorCategory: 'auth-required'
+    },
+    { ...item, status: 'error', error, id: 'second' },
+    { ...item, status: 'error', error: 'page.goto: Timeout 45000ms exceeded', id: 'third' },
+    item
+  ]
+  assert.deepEqual(
+    groupFailures(rows).map((group) => group.length),
+    [2, 1]
+  )
+  const snapshots = rows
+    .slice(0, 3)
+    .map((row) => failureSnapshot(row, 'Authorization: private', 'available'))
+  const report = groupedFailureReport(snapshots)
+  assert.include(report, 'Groups: 2')
+  assert.include(report, 'browser-closed (2)')
+  assert.include(report, 'navigation-timeout (1)')
+  assert.notInclude(report, 'private')
+  assert.equal(snapshots[0].data.details.mediaId, '123')
+  assert.equal(snapshots[0].data.details.category, 'auth-required')
+  assert.equal(snapshots[0].data.details.detectedFailure, 'browser-closed')
+})
+
+it('offers stable item pages only and never copies signed transfer links', () => {
+  assert.equal(stableSource('https://onlyfans.com/123/creator'), 'https://onlyfans.com/123/creator')
+  for (const value of [
+    'https://onlyfans.com',
+    'https://example.test/post?Signature=private',
+    'https://a:b@example.test/post',
+    'https://cdn.example.test/clip.mp4',
+    'file:///private'
+  ]) {
+    assert.isUndefined(stableSource(value))
+  }
+})
+
+it('rejects stale details and keeps the timeline when the handoff is capped', () => {
+  const row = { ...item, status: 'error', attempt: 2, error: 'second failure' }
+  const stale = snapshotFromRead(
+    row,
+    { failed: false, item: { attempt: 1, error: 'first failure', ytDlpLog: 'old output' } },
+    false
+  )
+  assert.equal(stale.data.logState, 'read-failed')
+  assert.include(stale.report, 'second failure')
+  assert.notInclude(stale.report, 'first failure')
+  assert.notInclude(stale.report, 'old output')
+  const log = `[capture] stage=navigate\n${'x'.repeat(8500)}\nCookie: private`
+  const current = snapshotFromRead(
+    row,
+    { failed: false, item: { attempt: 2, ytDlpLog: log } },
+    false
+  )
+  assert.isTrue(current.data.truncated)
+  assert.lengthOf(current.data.output, 8000)
+  assert.include(current.report, 'stage=navigate')
+  assert.isAbove(current.fullOutput.length, 8500)
+  assert.notInclude(JSON.stringify(current), 'private')
+})
+
+it('prefers typed capture evidence to the old queue category and exposes mapping identifiers', () => {
+  const log = [
+    '[capture] op=mapping t=1 media=42 post=51 saved=available',
+    '[capture] op=result code=media-not-mapped category=not-found retryable=false'
+  ].join('\n')
+  const snapshot = failureSnapshot(
+    { ...item, status: 'error', errorCategory: 'not-found' },
+    log,
+    'available'
+  )
+  assert.equal(snapshot.data.details.postId, '51')
+  assert.equal(snapshot.data.details.mediaId, '42')
+  assert.equal(snapshot.data.details.detectedFailure, 'media-not-mapped')
+  assert.include(groupedFailureReport([snapshot]), 'media-not-mapped (1)')
 })

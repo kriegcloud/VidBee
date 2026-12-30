@@ -3,6 +3,7 @@ import { Checkbox } from '@renderer/components/ui/checkbox'
 import {
   ContextMenu,
   ContextMenuContent,
+  ContextMenuItem,
   ContextMenuTrigger
 } from '@renderer/components/ui/context-menu'
 import { Progress } from '@renderer/components/ui/progress'
@@ -24,7 +25,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { getCookieSetupFailureKind } from '@vidbee/downloader-core/cookie-setup'
 import type { TaskCreationMetadata } from '@vidbee/task-queue-legacy'
 import { DownloadContentStack } from '@vidbee/ui/components/ui/download-content-stack'
-import { DownloadLogs } from '@vidbee/ui/components/ui/download-logs'
+import { DiagnosticPanel, DownloadLogs } from '@vidbee/ui/components/ui/download-logs'
 import { DownloadPlatformIcon } from '@vidbee/ui/components/ui/download-platform-icon'
 import {
   DOWNLOAD_FEEDBACK_ISSUE_TITLE,
@@ -36,7 +37,15 @@ import {
   LOCAL_DOWNLOAD_PLATFORM_KEY,
   resolveDownloadPlatform
 } from '@vidbee/ui/lib/download-platform'
+import {
+  failureHint,
+  mediaIdentifier,
+  redactDownloadFailure,
+  snapshotFromRead,
+  stableSource
+} from '@vidbee/ui/lib/feedback-diagnostics'
 import { isListIgnoreTarget } from '@vidbee/ui/lib/list-marquee'
+import { resolveProfileMapperTarget } from '@vidbee/ui/lib/profile-mapper-target'
 import { isBrowserOpenableUrl } from '@vidbee/ui/lib/url-kind'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { selectAtom } from 'jotai/utils'
@@ -100,6 +109,8 @@ import { DownloadRecordContextMenuItems } from './DownloadRecordContextMenuItems
 import { DownloadTroubleshootButton } from './DownloadTroubleshootButton'
 import { resolveDownloadContents } from './download-contents'
 import { canRetryDownload, getQualityLabel } from './download-item-utils'
+
+const readHistory = (id: string) => ipcServices.history.getHistoryById(id)
 
 /** The only parts of a row that open its detail view. */
 const ACTIVATE_SELECTOR = '[data-download-activate]'
@@ -252,7 +263,11 @@ export function DownloadItem({
   const [logAutoScroll, setLogAutoScroll] = useState(true)
   // Saved yt-dlp log fetched on demand for terminal items (live stream is gone). It belongs to
   // the run it was read for, so a retry never shows the log of the run before.
-  const [savedLog, setSavedLog] = useState<{ run: string; text: string } | null>(null)
+  const [savedLog, setSavedLog] = useState<{
+    run: object
+    item?: Awaited<ReturnType<typeof readHistory>>
+    failed: boolean
+  } | null>(null)
   const logContainerRef = useRef<HTMLDivElement | null>(null)
   const coverRef = useRef<HTMLDivElement | null>(null)
   const lastSheetOpenRef = useRef(false)
@@ -523,13 +538,13 @@ export function DownloadItem({
   }
 
   /** Open the post's source page in the system browser. */
-  const handleOpenInBrowser = async () => {
-    if (!isBrowserOpenableUrl(download.url)) {
+  const handleOpenInBrowser = async (url = download.url) => {
+    if (!isBrowserOpenableUrl(url)) {
       return
     }
     try {
       // Main logs and returns false on failure rather than throwing.
-      const opened = await ipcServices.fs.openExternal(download.url)
+      const opened = await ipcServices.fs.openExternal(url)
       if (!opened) {
         toast.error(t('notifications.openInBrowserFailed'))
       }
@@ -539,8 +554,8 @@ export function DownloadItem({
     }
   }
 
-  const handleCopyLink = async () => {
-    if (!download.url) {
+  const handleCopyLink = async (text = download.url) => {
+    if (!text) {
       toast.error(t('notifications.copyFailed'))
       return
     }
@@ -551,8 +566,10 @@ export function DownloadItem({
     }
 
     try {
-      await navigator.clipboard.writeText(download.url)
-      toast.success(t('notifications.urlCopied'))
+      await navigator.clipboard.writeText(text)
+      toast.success(
+        t(text === download.url ? 'notifications.urlCopied' : 'kernelPreparation.copied')
+      )
     } catch (error) {
       logger.error('Failed to copy link:', error)
       toast.error(t('notifications.copyFailed'))
@@ -810,7 +827,10 @@ export function DownloadItem({
   const showInlineProgress = Boolean(
     progressInfo && download.status !== 'completed' && download.status !== 'error'
   )
-  const canCopyLink = Boolean(download.url) && !isLocalMedia
+  const livePreview = import.meta.env.DEV && document.documentElement.dataset.livePreview
+  const source = livePreview || isLocalMedia ? undefined : stableSource(download.url)
+  const profile = resolveProfileMapperTarget(source)?.profileUrl
+  const canCopyLink = Boolean(source)
   const canOpenFile = !download.collectionSummary && isCompletedStatus && fileExists
   const canDeleteFile =
     !(download.collectionSummary || isLocalMedia) && isCompletedStatus && fileExists
@@ -826,18 +846,58 @@ export function DownloadItem({
     download.fileSize ||
     download.totalSize
   const inlineFileSize = selectedFormatSize ? formatFileSize(selectedFormatSize) : undefined
-  const errorGuidance = downloadFailureGuidance(download)
-  const cookieFailureKind =
-    getCookieSetupFailureKind(download.error) ??
-    (errorGuidance === 'download.cookiesSetupNeeded' ? 'needed' : null)
   const fellBack = isCompletedStatus && didFallbackFromPick(download)
   const deliveredHeight = useVideoHeight(fellBack ? existingFilePath : null)
   const deliveredQuality = deliveredHeight ? `${deliveredHeight}p` : undefined
   const qualityLabel = fellBack ? deliveredQuality : getQualityLabel(download)
   const liveLog = download.ytDlpLog ?? ''
-  const logRun = `${download.id}:${download.status}:${download.completedAt ?? ''}`
-  const savedLogText = savedLog?.run === logRun ? savedLog.text : null
-  const logContent = liveLog.trim().length > 0 ? liveLog : (savedLogText ?? '')
+  // Cache one detail read per attempt. Late responses cannot populate a replacement row.
+  const runKey = JSON.stringify([
+    download.status,
+    download.attempt,
+    download.completedAt,
+    download.error
+  ])
+  const logRun = useMemo(() => {
+    const id = download.id
+    let pending: Promise<Awaited<ReturnType<typeof readHistory>>> | undefined
+    return {
+      key: runKey,
+      read: () => {
+        pending ??= readHistory(id)
+        return pending
+      },
+      reset: () => {
+        pending = undefined
+      }
+    }
+  }, [download.id, runKey])
+  const saved = savedLog?.run === logRun ? savedLog : null
+  const logContent = liveLog.trim() ? liveLog : (saved?.item?.ytDlpLog ?? '')
+  const snapshot = useMemo(() => {
+    if (download.status !== 'error' || !saved) {
+      return undefined
+    }
+    return snapshotFromRead(download, saved, Boolean(livePreview), appInfo)
+  }, [saved, download, appInfo, livePreview])
+  const errorGuidance =
+    failureHint({ ...download, captureCode: snapshot?.data.details.captureCode }) ??
+    downloadFailureGuidance(download)
+  const cookieFailureKind =
+    getCookieSetupFailureKind(download.error) ??
+    (errorGuidance === 'download.cookiesSetupNeeded' ? 'needed' : null)
+  const mediaId = snapshot?.data.details.mediaId ?? mediaIdentifier(download)
+  const report = snapshot?.report
+  const loadReport = async () => {
+    if (report) {
+      return report
+    }
+    const result = await logRun.read().then(
+      (item) => ({ item, failed: false }),
+      () => ({ failed: true })
+    )
+    return snapshotFromRead(download, result, Boolean(livePreview), appInfo).report
+  }
   const hasLogContent = logContent.trim().length > 0
   const canShowSheet = isInProgressStatus || hasLogContent || isTerminalStatus
   const isSelectedHistory = selectionEnabled && isSelected
@@ -851,47 +911,41 @@ export function DownloadItem({
   }, [sheetOpen])
 
   useEffect(() => {
-    if (!(sheetOpen && logAutoScroll && logContent)) {
+    if (report || !(sheetOpen && logAutoScroll && logContent)) {
       return
     }
     const container = logContainerRef.current
     if (container) {
       container.scrollTop = container.scrollHeight
     }
-  }, [logAutoScroll, logContent, sheetOpen])
+  }, [logAutoScroll, logContent, report, sheetOpen])
 
-  // Two failed runs can carry the same marks, so a new run always drops the saved log.
   useEffect(() => {
-    if (!isTerminalStatus) {
-      setSavedLog(null)
-    }
-  }, [isTerminalStatus])
-
-  // Load persisted logs for failed rows before feedback opens, or when viewing terminal logs.
-  useEffect(() => {
-    if (
-      !((sheetOpen || download.status === 'error') && isTerminalStatus) ||
-      liveLog.trim().length > 0 ||
-      savedLogText !== null
-    ) {
+    if (!isTerminalStatus || (download.status !== 'error' && (!sheetOpen || liveLog.trim()))) {
       return
     }
     let cancelled = false
-    void (async () => {
-      try {
-        const item = await ipcServices.history.getHistoryById(download.id)
-        // A row that is not saved yet has no log to keep. Opening the logs reads it again.
-        if (!cancelled && item) {
-          setSavedLog({ run: logRun, text: item.ytDlpLog ?? '' })
+    void logRun
+      .read()
+      .then((item) => {
+        if (!cancelled) {
+          setSavedLog({ run: logRun, item, failed: false })
+          if (!item) {
+            logRun.reset()
+          }
         }
-      } catch (error) {
-        logger.error('Failed to read the saved download log:', error)
-      }
-    })()
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          logRun.reset()
+          setSavedLog({ run: logRun, failed: true })
+          logger.error('Failed to read the saved download log:', error)
+        }
+      })
     return () => {
       cancelled = true
     }
-  }, [sheetOpen, isTerminalStatus, liveLog, savedLogText, logRun, download.id, download.status])
+  }, [sheetOpen, isTerminalStatus, liveLog, logRun, download.status])
 
   const handleLogScroll = () => {
     const container = logContainerRef.current
@@ -906,6 +960,9 @@ export function DownloadItem({
   const openLogsSheet = () => {
     if (!canShowSheet) {
       return
+    }
+    if (saved?.failed || !saved?.item) {
+      setSavedLog(null)
     }
     setLogAutoScroll(true)
     setSheetOpen(true)
@@ -1339,7 +1396,7 @@ export function DownloadItem({
                 <div className="flex flex-col gap-1.5">
                   <p
                     className="pointer-events-auto line-clamp-3 w-full overflow-hidden text-destructive text-xs"
-                    title={download.error}
+                    title={download.error && redactDownloadFailure(download.error)}
                   >
                     {t(errorGuidance)}
                   </p>
@@ -1361,7 +1418,9 @@ export function DownloadItem({
                     </div>
                   ) : null}
                   <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs">
-                    <DownloadTroubleshootButton taskId={download.id} />
+                    {!livePreview && (
+                      <DownloadTroubleshootButton report={loadReport} taskId={download.id} />
+                    )}
                     {canShowSheet && (
                       <Button
                         className="h-6 px-1.5 text-[10px]"
@@ -1375,24 +1434,6 @@ export function DownloadItem({
                         {t('download.viewLogs')}
                       </Button>
                     )}
-                    <FeedbackLinkButtons
-                      appInfo={appInfo}
-                      buttonClassName="h-6 gap-1 px-1.5 text-[10px] [&_svg]:size-3"
-                      buttonSize="sm"
-                      buttonVariant="outline"
-                      error={download.error}
-                      iconClassName="h-3 w-3"
-                      includeAppInfo
-                      issueTitle={DOWNLOAD_FEEDBACK_ISSUE_TITLE}
-                      onLinkClick={(event) => event.stopPropagation()}
-                      showGroupSeparator
-                      sourceUrl={download.url}
-                      stage="download"
-                      task={download}
-                      wrapperClassName="flex flex-wrap items-center gap-1.5"
-                      ytDlpCommand={download.ytDlpCommand}
-                      ytDlpLog={logContent}
-                    />
                   </div>
                 </div>
               )}
@@ -1414,14 +1455,63 @@ export function DownloadItem({
                     <SheetDescription>{t('download.logsTab')}</SheetDescription>
                   </SheetHeader>
                   <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-6 py-4">
-                    <DownloadLogs
-                      isLive={isInProgressStatus}
-                      logAutoScroll={logAutoScroll}
-                      logContainerRef={logContainerRef}
-                      logContent={logContent}
-                      onLogScroll={handleLogScroll}
-                      ytDlpCommand={download.ytDlpCommand}
-                    />
+                    {sheetOpen && download.status === 'error' ? (
+                      <DiagnosticPanel
+                        actions={
+                          !livePreview && (
+                            <>
+                              {canRetry && (
+                                <Button
+                                  onClick={() => void handleRetryDownload()}
+                                  size="sm"
+                                  variant="outline"
+                                >
+                                  {t('download.retry')}
+                                </Button>
+                              )}
+                              <DownloadTroubleshootButton
+                                report={loadReport}
+                                taskId={download.id}
+                              />
+                            </>
+                          )
+                        }
+                        allowExport={!livePreview}
+                        guidance={t(errorGuidance)}
+                        snapshot={snapshot}
+                        support={
+                          !livePreview && (
+                            <FeedbackLinkButtons
+                              appInfo={appInfo}
+                              buttonClassName="h-6 gap-1 px-1.5 text-[10px] [&_svg]:size-3"
+                              buttonSize="sm"
+                              buttonVariant="outline"
+                              error={download.error}
+                              iconClassName="h-3 w-3"
+                              includeAppInfo
+                              issueTitle={DOWNLOAD_FEEDBACK_ISSUE_TITLE}
+                              onLinkClick={(event) => event.stopPropagation()}
+                              showGroupSeparator
+                              sourceUrl={download.url}
+                              stage="download"
+                              task={download}
+                              wrapperClassName="flex flex-wrap items-center gap-1.5"
+                              ytDlpCommand={download.ytDlpCommand}
+                              ytDlpLog={logContent}
+                            />
+                          )
+                        }
+                      />
+                    ) : (
+                      <DownloadLogs
+                        isLive={isInProgressStatus}
+                        logAutoScroll={logAutoScroll}
+                        logContainerRef={logContainerRef}
+                        logContent={logContent}
+                        onLogScroll={handleLogScroll}
+                        ytDlpCommand={download.ytDlpCommand}
+                      />
+                    )}
                   </div>
                 </div>
               </SheetContent>
@@ -1443,7 +1533,34 @@ export function DownloadItem({
             canResumeDownload={canResumeDownload}
             canRetry={canRetry}
             canShowOpenFolder={showOpenFolderAction}
-            extraItems={partyMenuItem}
+            extraItems={
+              <>
+                {partyMenuItem}
+                {download.status === 'error' && (
+                  <ContextMenuItem onSelect={openLogsSheet}>
+                    {t('download.viewLogs')}
+                  </ContextMenuItem>
+                )}
+                {download.status === 'error' && (
+                  <ContextMenuItem onSelect={async () => handleCopyLink(await loadReport())}>
+                    {t('download.diagnostics.copy')}
+                  </ContextMenuItem>
+                )}
+                <ContextMenuItem onSelect={() => void handleCopyLink(download.id)}>
+                  {t('download.diagnostics.taskId')}
+                </ContextMenuItem>
+                {mediaId && (
+                  <ContextMenuItem onSelect={() => void handleCopyLink(mediaId)}>
+                    {t('download.diagnostics.mediaId')}
+                  </ContextMenuItem>
+                )}
+                {profile && profile !== source && (
+                  <ContextMenuItem onSelect={() => void handleOpenInBrowser(profile)}>
+                    {t('download.diagnostics.profile')}
+                  </ContextMenuItem>
+                )}
+              </>
+            }
             isInProgressStatus={isInProgressStatus}
             onAddToPlaylist={handleAddToPlaylist}
             onCancel={() => {
@@ -1467,7 +1584,7 @@ export function DownloadItem({
               void handleOpenFolder()
             }}
             onOpenInBrowser={
-              isBrowserOpenableUrl(download.url)
+              source && source !== profile && isBrowserOpenableUrl(source)
                 ? () => {
                     void handleOpenInBrowser()
                   }
@@ -1487,7 +1604,7 @@ export function DownloadItem({
             }}
             showAddToPlaylist={isImage ? false : undefined}
             showTranscriptRetry={!isImage && transcriptListState === 'failed'}
-            sourceUrl={download.url}
+            sourceUrl={source}
           />
         )}
       </ContextMenuContent>

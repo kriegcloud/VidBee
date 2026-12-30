@@ -268,6 +268,8 @@ it.layer(Layer.merge(NodeServices.layer, Reactivity.layer))((it) => {
       const nativeQueue: HistoryQueue = {
         get: (id) => sync(() => queue.get(id)),
         list: (query) => sync(() => queue.list(query)),
+        // Only a failed row reads attempts, and the immutable detail reads below select none.
+        getRecentAttempts: () => Effect.die("Unexpected attempts"),
         getTaskLog: (id) =>
           sync(() => {
             io("log", id);

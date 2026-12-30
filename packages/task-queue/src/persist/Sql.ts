@@ -108,6 +108,14 @@ ORDER BY attempt_number DESC
 LIMIT 1
 `;
 
+// The output tails can be large and hold raw logs, so a summary never selects them.
+export const SQL_LOAD_RECENT_ATTEMPTS = `
+SELECT id, attempt_number, started_at, ended_at, exit_code, error_category FROM attempts
+WHERE task_id = ?
+ORDER BY attempt_number DESC
+LIMIT ?
+`;
+
 export const SQL_AGE_JOURNAL = `
 DELETE FROM process_journal WHERE ts < ?
 `;

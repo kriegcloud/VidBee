@@ -10,6 +10,15 @@ import { pipeline } from 'node:stream/promises'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 
+// The preview server runs in plain Node. Resolve the shared TypeScript redactor here
+// so raw history errors never cross the preview boundary.
+const { redactDownloadFailure } = process.versions.bun
+  ? await import('@vidbee/ui/lib/feedback-diagnostics')
+  : await (await import('tsx/esm/api')).tsImport(
+      '@vidbee/ui/lib/feedback-diagnostics',
+      import.meta.url
+    )
+
 const libraryReads = [
   'history',
   'active',
@@ -247,6 +256,12 @@ export function liveLibrary(origin, call) {
             type,
             status,
             url,
+            error,
+            taskKind,
+            attempt,
+            maxAttempts,
+            errorCategory,
+            startedAt,
             savedFileName,
             filePath,
             fileSize,
@@ -274,6 +289,18 @@ export function liveLibrary(origin, call) {
               type,
               status,
               url: site,
+              ...(status === 'error' && {
+                taskKind,
+                ...(Number.isSafeInteger(attempt) && { attempt }),
+                ...(Number.isSafeInteger(maxAttempts) && { maxAttempts }),
+                ...(typeof errorCategory === 'string' &&
+                  /^[a-z0-9-]{1,64}$/.test(errorCategory) && { errorCategory }),
+                startedAt,
+                error:
+                  typeof error === 'string'
+                    ? redactDownloadFailure(error).slice(0, 2000)
+                    : undefined
+              }),
               savedFileName,
               fileSize,
               duration,

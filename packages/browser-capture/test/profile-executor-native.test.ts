@@ -232,7 +232,7 @@ const classified: ReadonlyArray<
   ],
   [
     "locked media",
-    MediaUnavailable.make({ operation: "media", legacyMessage: "locked" }),
+    MediaUnavailable.make({ operation: "media", legacyMessage: "locked", code: "media-locked" }),
     { category: "auth-required", retryable: false, suggestedRetryAfterMs: null },
   ],
 ];
@@ -253,6 +253,13 @@ for (const [label, failure, expected] of classified) {
           retryable: error?.retryable,
           suggestedRetryAfterMs: error?.suggestedRetryAfterMs,
         }).toEqual(expected);
+        const tail = finish?.type === "finish" ? Str.split(finish.stderrTail, "\n") : [];
+        expect(tail[0]).toBe("[capture] op=attempt id=attempt number=1 site=OnlyFans");
+        expect(tail.at(-1)).toMatch(
+          new RegExp(
+            `^\\[capture\\] op=result code=[a-z-]+ category=${expected.category} retryable=${expected.retryable}$`
+          )
+        );
       })
     );
   });
